@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101418">
+<meta name="description" content="Caminho Suave — devolução de mercadorias abandonadas: triagem por carrinho e roteiro ordenado por corredor, metade, lado e módulo.">
+<title>Caminho Suave — Devolução de Mercadorias</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root{--bg:#101418;--card:#1b222b;--ink:#f2f5f8;--mut:#a9b6c2;--acc:#ffb300;--ok:#2fbf71;--bad:#ff6b6b;--line:#33404d}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:16px 16px 8px} h1{font-size:22px;margin:0} .sub{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.4}
+  .tabs{display:flex;gap:8px;padding:10px 16px;position:sticky;top:0;background:var(--bg);z-index:5}
+  .tabs button{flex:1;padding:14px 6px;font-size:17px;font-weight:700;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .tabs button.on{background:var(--acc);color:#1a1400;border-color:var(--acc)}
+  main{padding:4px 16px 90px;max-width:760px;margin:0 auto}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  label{font-size:13px;color:var(--mut);display:block;margin-bottom:6px}
+  input,select{width:100%;padding:14px;font-size:18px;border-radius:12px;border:1px solid var(--line);background:#0c1014;color:var(--ink)}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  button.act{width:100%;padding:16px;font-size:18px;font-weight:800;border:0;border-radius:14px;background:var(--acc);color:#1a1400;margin-top:10px}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  button.act[disabled]{opacity:.45}
+  .hint{color:var(--mut);font-size:13px;line-height:1.45}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+  .item.next{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+  .where{font-size:20px;font-weight:900;color:var(--acc)}
+  .name{font-size:17px;margin:4px 0}.code{color:var(--mut);font-size:13px}
+  .qty{display:inline-block;background:#0c1014;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-weight:800}
+  button.done{width:100%;padding:18px;font-size:20px;font-weight:900;border:0;border-radius:14px;background:var(--ok);color:#04150b;margin-top:10px}
+  .mini{display:flex;gap:8px;margin-top:8px}.mini button{flex:1;padding:11px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px}
+  #toast{position:fixed;left:16px;right:16px;bottom:16px;background:#26313d;border:1px solid var(--line);border-radius:14px;padding:14px;display:none;z-index:9}
+  #toast button{float:right;padding:8px 14px;border-radius:10px;border:0;background:var(--acc);font-weight:800}
+  #cam{width:100%;border-radius:14px;display:none;margin-top:10px;background:#000}
+  .bigcart{font-size:34px;font-weight:950;text-align:center;padding:18px;border-radius:16px;background:var(--acc);color:#1a1400;margin:12px 0;display:none}
+  .demo{border:1px dashed var(--acc);color:#ffd97a;border-radius:12px;padding:10px;font-size:14px;line-height:1.4}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛒 Caminho Suave</h1>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado e cadastro de localização ao devolver.</div>
+</header>
+
+<nav class="tabs">
+  <button id="tab-tri" class="on" onclick="setMode('tri')">Triagem</button>
+  <button id="tab-dev" onclick="setMode('dev')">Devolução</button>
+  <button id="tab-base" onclick="setMode('base')">Base</button>
+</nav>
+
+<main>
+  <div class="demo" id="demoBanner"><b>Dados de demonstração:</b> os produtos de exemplo são fictícios e estão marcados como “(demo)”, só para sentir o fluxo. Eles <b>nunca</b> entram na exportação de localizações, e dá para removê-los de vez na aba Base.<br><b>Loja:</b> olhando dos caixas para a área fria, o corredor 1 (Bebidas) fica na <b>direita</b> e o 13 na <b>esquerda</b>. Módulos contam dos caixas para a área fria e recomeçam depois do transversal.</div>
+
+  <section id="pane-scan">
+    <div class="box">
+      <label for="gtin">GTIN escaneado ou digitado</label>
+      <input id="gtin" inputmode="numeric" autocomplete="off" placeholder="Ex.: 7890000000017">
+      <button class="act" onclick="addFromInput()">Adicionar à fila</button>
+      <button class="act ghost" onclick="startCam()">📷 Escanear com a câmera</button>
+      <video id="cam" playsinline muted></video>
+      <p class="hint" id="camhint">A câmera só abre em endereço HTTPS (não em arquivo local). Sem câmera, a digitação testa o resto do fluxo.</p>
+      <div id="demoPick">
+        <label for="demoSel" style="margin-top:12px">Ou toque num produto de demonstração</label>
+        <select id="demoSel"></select>
+        <button class="act ghost" onclick="addDemo()">Adicionar produto de demonstração</button>
+      </div>
+    </div>
+    <div id="bigcart" class="bigcart"></div>
+
+    <div class="box hidden" id="unknownBox">
+      <b>Produto sem localização conhecida</b>
+      <p class="hint" id="unknownName"></p>
+      <div class="row">
+        <div><label>Corredor (1–13)</label><input id="uCorr" type="number" min="1" max="13" inputmode="numeric"></div>
+        <div><label>Metade</label><select id="uMetade"><option value="frente">Frente (caixas)</option><option value="fundo">Fundo (área fria)</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label>Lado (dos caixas p/ área fria)</label><select id="uLado"><option value="E">Esquerda</option><option value="D">Direita</option></select></div>
+        <div><label>Módulo</label><input id="uMod" type="number" min="1" inputmode="numeric"></div>
+      </div>
+      <button class="act" onclick="saveUnknown()">Salvar localização e pôr na fila</button>
+      <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
+    </div>
+
+    <h2 id="queueTitle" style="font-size:19px">Fila</h2>
+    <div id="queue"></div>
+    <p class="hint" id="emptyHint">Fila vazia. Adicione um item para ver o roteiro se ordenar por corredor e módulo.</p>
+  </section>
+
+  <section id="pane-base" class="hidden">
+    <div class="box">
+      <b>Lista central de localizações</b>
+      <p class="hint" id="centralStatus">Procurando a lista central (localizacoes.json)…</p>
+      <p class="hint">A central é somente leitura e vem publicada junto da página. Localização aprendida neste aparelho prevalece sobre a central, e sem internet o app usa a última cópia guardada — nunca trava por falta de rede.</p>
+    </div>
+    <div class="box">
+      <b>Listinha de nomes (GTIN + descrição)</b>
+      <p class="hint">Se o arquivo <code>nomes-ean.tsv.gz</code> um dia for publicado junto da página, o app carrega os nomes sozinho. Enquanto isso, importe o arquivo aqui — fica nesta sessão.</p>
+      <input type="file" id="namesFile" accept=".gz,.tsv,.txt">
+      <p class="hint" id="namesStatus">Nenhuma listinha carregada ainda — usando só os nomes de demonstração. Importe o nomes-ean.tsv.gz para testar com GTIN real.</p>
+    </div>
+    <div class="box">
+      <b>Localizações aprendidas neste aparelho</b>
+      <p class="hint" id="locStatus"></p>
+      <button class="act" onclick="shareLocs()">📤 Compartilhar localizações</button>
+      <p class="hint">Abre a tela de compartilhar do Android (WhatsApp, e-mail…) com o arquivo de localizações aprendidas — <b>sem</b> os itens de demonstração. Se o aparelho não aceitar compartilhar arquivo, cai para o download do mesmo arquivo.</p>
+      <button class="act ghost" onclick="exportLocs()">Baixar localizações (JSON)</button>
+      <button class="act ghost" id="removeDemoBtn" onclick="removeDemoData()">Remover dados de demonstração</button>
+      <p class="hint">Remove os produtos fictícios, as localizações deles e os itens de demonstração que estiverem na fila. As localizações reais aprendidas não são tocadas.</p>
+    </div>
+    <div class="box">
+      <b>Zonas da triagem (demonstração)</b>
+      <p class="hint">Corredores 1–4 → Carrinho A · 5–8 → Carrinho B · 9–13 → Carrinho C. Na versão real, as faixas seriam ajustáveis ao número de operadores do dia.</p>
+    </div>
+  </section>
+</main>
+
+<div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
+
+<script>
+"use strict";
+const DEMO = [
+  {gtin:"7890000000017", nome:"LEITE EM PÓ INTEGRAL 400G (demo)", corr:3, metade:"frente", lado:"D", mod:5},
+  {gtin:"7890000000024", nome:"CAFÉ EM PÓ TRADICIONAL 500G (demo)", corr:3, metade:"fundo", lado:"E", mod:2},
+  {gtin:"7890000000031", nome:"CASQUINHA PARA SORVETE C/12 (demo)", corr:7, metade:"frente", lado:"D", mod:2},
+  {gtin:"7890000000048", nome:"BISCOITO RECHEADO CHOCOLATE 130G (demo)", corr:5, metade:"fundo", lado:"E", mod:4},
+  {gtin:"7890000000055", nome:"DETERGENTE NEUTRO 500ML (demo)", corr:10, metade:"frente", lado:"D", mod:4},
+  {gtin:"7890000000062", nome:"PAPEL HIGIÊNICO C/12 ROLOS (demo)", corr:12, metade:"fundo", lado:"E", mod:1},
+  {gtin:"7890000000079", nome:"ARROZ BRANCO TIPO 1 5KG (demo)", corr:13, metade:"frente", lado:"E", mod:3},
+  {gtin:"7890000000086", nome:"PRODUTO NOVO SEM LOCAL (demo)", corr:null, metade:null, lado:null, mod:null}
+];
+const DEMO_GTINS = new Set(DEMO.map(p => p.gtin));
+const LS_LOCS = "caminho-suave-locs";
+const LS_QUEUE = "caminho-suave-queue";
+const LS_CENTRAL = "caminho-suave-central";
+const LS_SEM_DEMO = "caminho-suave-sem-demo";
+
+let mode = "tri";
+let names = new Map(DEMO.map(p => [p.gtin, p.nome]));
+let demoRemoved = loadFlag(LS_SEM_DEMO);
+let centralLocs = loadCentralCache();   // lista central (somente leitura)
+let localLocs = loadLocalLocs();        // aprendidas neste aparelho
+let locs = {};                          // visão mesclada usada na tela
+let queue = loadQueue();
+let pendingUnknown = null;
+let lastRemoved = null;
+let camStream = null;
+
+function loadFlag(key){
+  try{ return localStorage.getItem(key) === "1"; }catch(e){ return false; }
+}
+function normalizeLoc(l){
+  if(!l || typeof l !== "object") return null;
+  const corr = parseInt(l.corr, 10), mod = parseInt(l.mod, 10);
+  if(!(corr >= 1 && corr <= 13) || !(mod > 0)) return null;
+  return {corr, metade: l.metade === "fundo" ? "fundo" : "frente",
+          lado: l.lado === "D" ? "D" : "E", mod};
+}
+function normalizeLocMap(obj){
+  const out = {};
+  if(obj && typeof obj === "object"){
+    for(const [gtin, l] of Object.entries(obj)){
+      const n = normalizeLoc(l);
+      if(n) out[String(gtin)] = n;
+    }
+  }
+  return out;
+}
+// Aceita a central como {"itens": {gtin: local}} ou {"itens": [{gtin, ...}]}
+function parseCentral(data){
+  if(!data || typeof data !== "object") return {};
+  const itens = data.itens;
+  if(Array.isArray(itens)){
+    const map = {};
+    itens.forEach(it => { if(it && it.gtin) map[String(it.gtin)] = it; });
+    return normalizeLocMap(map);
+  }
+  return normalizeLocMap(itens || {});
+}
+function demoLocsSeed(){
+  if(demoRemoved) return {};
+  const seed = {};
+  DEMO.forEach(p => { if(p.corr) seed[p.gtin] = {corr:p.corr, metade:p.metade, lado:p.lado, mod:p.mod}; });
+  return seed;
+}
+// Precedência: demonstração < central < aprendida no aparelho.
+function mergeLocations(central, local, demo){
+  return Object.assign({}, demo || {}, central || {}, local || {});
+}
+function refreshLocs(){ locs = mergeLocations(centralLocs, localLocs, demoLocsSeed()); }
+// Exportação: só o que foi aprendido no aparelho, e NUNCA item de demonstração.
+function exportableLocs(local){
+  const out = {};
+  for(const [gtin, l] of Object.entries(local || {})){
+    if(!DEMO_GTINS.has(gtin)) out[gtin] = l;
+  }
+  return out;
+}
+function exportContent(local){ return JSON.stringify(exportableLocs(local), null, 2); }
+function exportFileName(d){
+  d = d || new Date();
+  const stamp = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  return "localizacoes-caminho-suave-" + stamp + ".json";
+}
+
+function loadLocalLocs(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(LS_LOCS) || "null");
+    if(saved) return normalizeLocMap(saved);
+    // Migração do protótipo: aproveita o aprendido, já sem os itens demo.
+    const antigo = JSON.parse(localStorage.getItem("dev-locs") || "null");
+    if(antigo) return exportableLocs(normalizeLocMap(antigo));
+  }catch(e){}
+  return {};
+}
+function loadCentralCache(){
+  try{ return parseCentral(JSON.parse(localStorage.getItem(LS_CENTRAL) || "null")); }
+  catch(e){ return {}; }
+}
+function loadQueue(){
+  try{
+    const q = JSON.parse(localStorage.getItem(LS_QUEUE) || localStorage.getItem("dev-queue") || "[]");
+    return Array.isArray(q) ? q.filter(x => x && x.gtin) : [];
+  }catch(e){ return []; }
+}
+function persist(){
+  try{
+    localStorage.setItem(LS_LOCS, JSON.stringify(localLocs));
+    localStorage.setItem(LS_QUEUE, JSON.stringify(queue));
+  }catch(e){}
+}
+function cartFor(corr){ return corr <= 4 ? "CARRINHO A" : (corr <= 8 ? "CARRINHO B" : "CARRINHO C"); }
+// profundidade no corredor: frente (módulos crescendo dos caixas) vem antes
+// do fundo (módulos crescendo depois do transversal)
+function depth(l){ return (l.metade === "fundo" ? 1000 : 0) + l.mod; }
+function routeSort(a,b){
+  const la = locs[a.gtin], lb = locs[b.gtin];
+  if(la.corr !== lb.corr) return la.corr - lb.corr;
+  // percurso em "cobra": corredor ímpar anda dos caixas p/ área fria,
+  // par volta da área fria p/ os caixas, sem vai-e-volta
+  return (la.corr % 2 === 1) ? (depth(la) - depth(lb)) : (depth(lb) - depth(la));
+}
+function setMode(m){
+  mode = m;
+  ["tri","dev","base"].forEach(k => document.getElementById("tab-"+k).classList.toggle("on", k===m));
+  document.getElementById("pane-scan").classList.toggle("hidden", m==="base");
+  document.getElementById("pane-base").classList.toggle("hidden", m!=="base");
+  document.getElementById("queueTitle").textContent =
+    m==="tri" ? "Fila da triagem (roteiro completo)" : "Meu roteiro de devolução";
+  render();
+}
+function addGtin(gtin){
+  gtin = String(gtin||"").replace(/\D/g,"");
+  if(!gtin) return;
+  if(!locs[gtin]){
+    pendingUnknown = gtin;
+    document.getElementById("unknownName").textContent =
+      (names.get(gtin) || "GTIN fora da listinha") + " · " + gtin;
+    document.getElementById("unknownBox").classList.remove("hidden");
+    document.getElementById("uCorr").focus();
+    return;
+  }
+  const found = queue.find(q => q.gtin === gtin);
+  if(found) found.qty++; else queue.push({gtin, qty:1});
+  persist(); render();
+  if(navigator.vibrate) navigator.vibrate(60);
+  if(mode === "tri"){
+    const bc = document.getElementById("bigcart");
+    bc.textContent = "➜ " + cartFor(locs[gtin].corr);
+    bc.style.display = "block";
+    setTimeout(() => bc.style.display = "none", 2600);
+  }
+}
+function addFromInput(){
+  const el = document.getElementById("gtin");
+  addGtin(el.value); el.value = ""; el.focus();
+}
+function addDemo(){ addGtin(document.getElementById("demoSel").value); }
+function saveUnknown(){
+  const corr = parseInt(document.getElementById("uCorr").value,10);
+  const mod  = parseInt(document.getElementById("uMod").value,10);
+  const metade = document.getElementById("uMetade").value;
+  const lado = document.getElementById("uLado").value;
+  if(!pendingUnknown || !(corr>=1 && corr<=13) || !(mod>0)){ alert("Informe corredor (1 a 13) e módulo."); return; }
+  localLocs[pendingUnknown] = {corr, metade, lado, mod};
+  const g = pendingUnknown; pendingUnknown = null;
+  document.getElementById("unknownBox").classList.add("hidden");
+  refreshLocs(); persist(); addGtin(g);
+}
+function markDone(gtin){
+  const i = queue.findIndex(q => q.gtin === gtin);
+  if(i < 0) return;
+  lastRemoved = {item: queue[i], index: i};
+  queue.splice(i,1); persist(); render();
+  const t = document.getElementById("toast");
+  document.getElementById("toastText").textContent = "Devolvido ✓ ";
+  t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 5000);
+}
+function undo(){
+  if(!lastRemoved) return;
+  queue.splice(Math.min(lastRemoved.index, queue.length), 0, lastRemoved.item);
+  lastRemoved = null; persist(); render();
+  document.getElementById("toast").style.display = "none";
+}
+function changeQty(gtin, d){
+  const q = queue.find(x => x.gtin === gtin); if(!q) return;
+  q.qty += d; if(q.qty <= 0) queue = queue.filter(x => x.gtin !== gtin);
+  persist(); render();
+}
+function render(){
+  const box = document.getElementById("queue");
+  const items = [...queue].filter(q => locs[q.gtin]).sort(routeSort);
+  document.getElementById("emptyHint").style.display = items.length ? "none" : "block";
+  box.innerHTML = items.map((q,i) => {
+    const l = locs[q.gtin];
+    return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
+      <div class="where">Corredor ${l.corr}, ${l.metade || "frente"}, ${l.lado==='D'?'direita':'esquerda'}, módulo ${l.mod}</div>
+      <div class="name">${escapeHtml(names.get(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
+      <div class="code">${q.gtin} · ${cartFor(l.corr).toLowerCase()}</div>
+      ${mode==='dev' ? `<button class="done" onclick="markDone('${q.gtin}')">✓ Devolvido</button>` : ""}
+      <div class="mini">
+        <button onclick="changeQty('${q.gtin}',1)">+1 igual</button>
+        <button onclick="changeQty('${q.gtin}',-1)">−1</button>
+        <button onclick="markDone('${q.gtin}')">Tirar da fila</button>
+      </div>
+    </div>`;
+  }).join("");
+  const aprendidas = Object.keys(exportableLocs(localLocs)).length;
+  const centrais = Object.keys(centralLocs).length;
+  const demos = Object.keys(demoLocsSeed()).length;
+  document.getElementById("locStatus").textContent =
+    aprendidas + " localização(ões) aprendida(s) neste aparelho (é o que a exportação leva) · " +
+    centrais + " na lista central" +
+    (demos ? " · " + demos + " de demonstração (fora da exportação)" : "") + ".";
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function applyDemoVisibility(){
+  document.getElementById("demoPick").classList.toggle("hidden", demoRemoved);
+  document.getElementById("demoBanner").classList.toggle("hidden", demoRemoved);
+  const btn = document.getElementById("removeDemoBtn");
+  btn.disabled = demoRemoved;
+  btn.textContent = demoRemoved ? "Dados de demonstração já removidos" : "Remover dados de demonstração";
+}
+function removeDemoData(){
+  if(demoRemoved) return;
+  if(!confirm("Remover os produtos e localizações de demonstração deste aparelho? As localizações reais aprendidas ficam.")) return;
+  demoRemoved = true;
+  try{ localStorage.setItem(LS_SEM_DEMO, "1"); }catch(e){}
+  DEMO.forEach(p => names.delete(p.gtin));
+  queue = queue.filter(q => !DEMO_GTINS.has(q.gtin));
+  refreshLocs(); persist(); applyDemoVisibility(); render();
+}
+
+async function startCam(){
+  const hint = document.getElementById("camhint");
+  if(!window.isSecureContext){ hint.textContent = "Câmera bloqueada: esta página não está em HTTPS. É por isso que o app nasce hospedado."; return; }
+  if(!("BarcodeDetector" in window)){ hint.textContent = "Este navegador não tem BarcodeDetector nativo; uma versão futura pode usar a biblioteca de reserva (ZXing)."; return; }
+  try{
+    camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    const v = document.getElementById("cam");
+    v.srcObject = camStream; v.style.display = "block"; await v.play();
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
+    hint.textContent = "Aponte para o código de barras…";
+    const tick = async () => {
+      if(!camStream) return;
+      try{
+        const codes = await det.detect(v);
+        if(codes.length){
+          stopCam(); addGtin(codes[0].rawValue);
+          hint.textContent = "Lido: " + codes[0].rawValue;
+          return;
+        }
+      }catch(e){}
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }catch(e){ hint.textContent = "Não consegui abrir a câmera: " + e.message; }
+}
+function stopCam(){
+  if(camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null; document.getElementById("cam").style.display = "none";
+}
+
+function parseNamesText(text){
+  let n = 0;
+  for(const line of text.split(/\r?\n/)){
+    const tab = line.indexOf("\t");
+    if(tab > 0){ names.set(line.slice(0,tab).trim(), line.slice(tab+1).trim()); n++; }
+  }
+  return n;
+}
+async function gunzipText(stream){
+  const ds = stream.pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(ds).text();
+}
+document.getElementById("namesFile").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  const status = document.getElementById("namesStatus");
+  status.textContent = "Lendo " + f.name + "…";
+  try{
+    const text = f.name.endsWith(".gz") ? await gunzipText(f.stream()) : await f.text();
+    const n = parseNamesText(text);
+    status.textContent = "Listinha carregada: " + n.toLocaleString("pt-BR") + " nomes. Agora digite ou escaneie qualquer GTIN real na aba Triagem.";
+    render();
+  }catch(e){ status.textContent = "Não consegui ler o arquivo: " + e.message; }
+});
+
+// Se um dia nomes-ean.tsv.gz for publicado junto da página, carrega sozinho.
+// Se não estiver lá (404) ou estiver offline, segue em silêncio: a
+// importação manual acima continua sendo o caminho que funciona hoje.
+async function fetchNamesFromSite(){
+  try{
+    const r = await fetch("nomes-ean.tsv.gz");
+    if(!r.ok || !r.body) return;
+    const n = parseNamesText(await gunzipText(r.body));
+    if(n > 0){
+      document.getElementById("namesStatus").textContent =
+        "Listinha carregada do site: " + n.toLocaleString("pt-BR") + " nomes.";
+      render();
+    }
+  }catch(e){ /* sem listinha no site ou offline: nada a fazer */ }
+}
+
+// Lista central: online, atualiza e guarda cópia; offline, usa a cópia.
+async function fetchCentral(){
+  const status = document.getElementById("centralStatus");
+  try{
+    const r = await fetch("localizacoes.json", {cache:"no-cache"});
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    centralLocs = parseCentral(data);
+    try{ localStorage.setItem(LS_CENTRAL, JSON.stringify(data)); }catch(e){}
+    refreshLocs(); render();
+    status.textContent = "Lista central versão " + (data.versao || 1) + ": " +
+      Object.keys(centralLocs).length + " localização(ões), atualizada agora" +
+      (data.atualizadoEm ? " (publicada em " + data.atualizadoEm + ")" : "") + ".";
+  }catch(e){
+    status.textContent = Object.keys(centralLocs).length
+      ? "Sem rede para atualizar a central: usando a última cópia guardada (" +
+        Object.keys(centralLocs).length + " localização(ões))."
+      : "Lista central ainda vazia ou sem rede — o app funciona com o que aprender neste aparelho.";
+  }
+}
+
+function locsFile(){
+  return new File([exportContent(localLocs)], exportFileName(), {type:"application/json"});
+}
+async function shareLocs(){
+  const file = locsFile();
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{
+      await navigator.share({files:[file], title:"Caminho Suave — localizações aprendidas",
+        text:"Localizações aprendidas no Caminho Suave (" +
+          Object.keys(exportableLocs(localLocs)).length + " itens, sem demonstração)."});
+      return;
+    }catch(e){
+      if(e.name === "AbortError") return; // usuário cancelou o compartilhar
+    }
+  }
+  exportLocs(file); // reserva: download do MESMO arquivo
+}
+function exportLocs(file){
+  file = file || locsFile();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+document.getElementById("gtin").addEventListener("keydown", e => { if(e.key === "Enter") addFromInput(); });
+document.getElementById("demoSel").innerHTML =
+  DEMO.map(p => `<option value="${p.gtin}">${escapeHtml(p.nome)}</option>`).join("");
+refreshLocs();
+applyDemoVisibility();
+render();
+fetchCentral();
+fetchNamesFromSite();
+
+if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register("service-worker.js").catch(() => {});
+}
+</script>
+</body>
+</html>
