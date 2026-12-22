@@ -13,7 +13,7 @@
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   header{padding:16px 16px 8px} h1{font-size:22px;margin:0} .sub{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.4}
   .tabs{display:flex;gap:8px;padding:10px 16px;position:sticky;top:0;background:var(--bg);z-index:5}
-  .tabs button{flex:1;padding:14px 6px;font-size:17px;font-weight:700;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .tabs button{flex:1;padding:14px 4px;font-size:15px;font-weight:700;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
   .tabs button.on{background:var(--acc);color:#1a1400;border-color:var(--acc)}
   main{padding:4px 16px 90px;max-width:760px;margin:0 auto}
   .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
@@ -33,7 +33,7 @@
   .mini{display:flex;gap:8px;margin-top:8px}.mini button{flex:1;padding:11px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px}
   #toast{position:fixed;left:16px;right:16px;bottom:16px;background:#26313d;border:1px solid var(--line);border-radius:14px;padding:14px;display:none;z-index:9}
   #toast button{float:right;padding:8px 14px;border-radius:10px;border:0;background:var(--acc);font-weight:800}
-  #cam{width:100%;border-radius:14px;display:none;margin-top:10px;background:#000}
+  #cam,#camLev{width:100%;border-radius:14px;display:none;margin-top:10px;background:#000}
   .bigcart{font-size:34px;font-weight:950;text-align:center;padding:18px;border-radius:16px;background:var(--acc);color:#1a1400;margin:12px 0;display:none}
   .demo{border:1px dashed var(--acc);color:#ffd97a;border-radius:12px;padding:10px;font-size:14px;line-height:1.4}
   .hidden{display:none!important}
@@ -42,12 +42,13 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado e cadastro de localização ao devolver.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo (protótipo v2, não publicado).</div>
 </header>
 
 <nav class="tabs">
   <button id="tab-tri" class="on" onclick="setMode('tri')">Triagem</button>
   <button id="tab-dev" onclick="setMode('dev')">Devolução</button>
+  <button id="tab-lev" onclick="setMode('lev')">Levantar</button>
   <button id="tab-base" onclick="setMode('base')">Base</button>
 </nav>
 
@@ -82,12 +83,50 @@
         <div><label>Módulo</label><input id="uMod" type="number" min="1" inputmode="numeric"></div>
       </div>
       <button class="act" onclick="saveUnknown()">Salvar localização e pôr na fila</button>
+      <button class="act ghost" onclick="cancelUnknown()">✕ Cancelar / reler código</button>
       <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
     </div>
 
     <h2 id="queueTitle" style="font-size:19px">Fila</h2>
     <div id="queue"></div>
     <p class="hint" id="emptyHint">Fila vazia. Adicione um item para ver o roteiro se ordenar por corredor e módulo.</p>
+  </section>
+
+  <section id="pane-lev" class="hidden">
+    <div class="box">
+      <b>Levantar um módulo</b>
+      <p class="hint">Escolha o endereço uma vez e vá bipando todos os produtos diferentes daquele módulo. Cada bip grava a localização na hora — duplicado só confirma, e produto já mapeado em outro lugar vira conflito para revisão, sem travar a bipagem nem sobrescrever o mapa.</p>
+      <div class="row">
+        <div><label>Corredor (1–13)</label><input id="lCorr" type="number" min="1" max="13" inputmode="numeric"></div>
+        <div><label>Metade</label><select id="lMetade"><option value="frente">Frente (caixas)</option><option value="fundo">Fundo (área fria)</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label>Lado (dos caixas p/ área fria)</label><select id="lLado"><option value="E">Esquerda</option><option value="D">Direita</option></select></div>
+        <div><label>Módulo</label><input id="lMod" type="number" min="1" inputmode="numeric"></div>
+      </div>
+      <button class="act" onclick="startLev()">▶ Começar / trocar para este módulo</button>
+      <p class="hint" id="levAddr">Nenhum módulo escolhido ainda.</p>
+    </div>
+    <div class="box">
+      <label for="gtinLev">GTIN bipado ou digitado</label>
+      <input id="gtinLev" inputmode="numeric" autocomplete="off" placeholder="Bipe ou digite e tecle Enter">
+      <button class="act" onclick="addLevFromInput()">Registrar neste módulo</button>
+      <button class="act ghost" id="camLevBtn" onclick="toggleCamLev()">📷 Bipar com a câmera (contínuo)</button>
+      <video id="camLev" playsinline muted></video>
+      <p class="hint" id="camhintLev">No modo contínuo a câmera fica aberta: aponte de produto em produto. O mesmo código repetido é ignorado por alguns segundos.</p>
+      <div id="levLast" class="where" style="font-size:18px;margin-top:10px"></div>
+      <p class="hint" id="levCount"></p>
+      <button class="act ghost" onclick="undoLev()">↩ Desfazer último registro novo</button>
+    </div>
+    <h2 style="font-size:19px">Bipados neste módulo</h2>
+    <div id="levList"></div>
+    <p class="hint" id="levEmpty">Nada bipado ainda neste módulo.</p>
+    <div class="box">
+      <b>Enviar para curadoria</b>
+      <p class="hint" id="levExportHint">As localizações levantadas entram na mesma exportação da aba Base.</p>
+      <button class="act" onclick="shareLocs()">📤 Compartilhar localizações</button>
+      <button class="act ghost" id="shareConfBtn" onclick="shareConflicts()">⚠ Compartilhar conflitos</button>
+    </div>
   </section>
 
   <section id="pane-base" class="hidden">
@@ -146,6 +185,13 @@ let localLocs = loadLocalLocs();        // aprendidas neste aparelho
 let locs = {};                          // visão mesclada usada na tela
 let queue = loadQueue();
 let pendingUnknown = null;
+let pendingSource = "manual";
+let levAddr = loadLevAddr();       // endereço do módulo em levantamento
+let levSession = [];               // bipados no módulo atual (sessão)
+let levConflicts = loadConflicts();
+let lastLevNew = null;             // último GTIN novo, para desfazer
+let camLevOn = false;
+let lastLevCode = "", lastLevAt = 0;
 let lastRemoved = null;
 let camStream = null;
 
@@ -206,6 +252,38 @@ function exportFileName(d){
   return "localizacoes-caminho-suave-" + stamp + ".json";
 }
 
+function loadLevAddr(){
+  try{ return normalizeLoc(JSON.parse(localStorage.getItem("caminho-suave-lev-addr") || "null")); }
+  catch(e){ return null; }
+}
+function loadConflicts(){
+  try{
+    const c = JSON.parse(localStorage.getItem("caminho-suave-conflitos") || "[]");
+    return Array.isArray(c) ? c : [];
+  }catch(e){ return []; }
+}
+function persistConflicts(){
+  try{ localStorage.setItem("caminho-suave-conflitos", JSON.stringify(levConflicts)); }catch(e){}
+}
+// Dígito verificador GS1 (EAN-8/UPC/EAN-13/GTIN-14). Código de outro
+// comprimento não é julgado aqui — quem decide é o fluxo.
+function gtinCheckOk(gtin){
+  if(!/^\d+$/.test(gtin) || ![8,12,13,14].includes(gtin.length)) return true;
+  let soma = 0;
+  const corpo = gtin.slice(0,-1);
+  for(let i = 0; i < corpo.length; i++){
+    const d = corpo.charCodeAt(corpo.length-1-i) - 48;
+    soma += d * (i % 2 === 0 ? 3 : 1);
+  }
+  return ((10 - (soma % 10)) % 10) === (gtin.charCodeAt(gtin.length-1) - 48);
+}
+function sameLoc(a,b){
+  return a && b && a.corr===b.corr && a.metade===b.metade && a.lado===b.lado && a.mod===b.mod;
+}
+function locText(l){
+  return "Corredor " + l.corr + ", " + l.metade + ", " +
+    (l.lado === "D" ? "direita" : "esquerda") + ", módulo " + l.mod;
+}
 function loadLocalLocs(){
   try{
     const saved = JSON.parse(localStorage.getItem(LS_LOCS) || "null");
@@ -245,18 +323,28 @@ function routeSort(a,b){
 }
 function setMode(m){
   mode = m;
-  ["tri","dev","base"].forEach(k => document.getElementById("tab-"+k).classList.toggle("on", k===m));
-  document.getElementById("pane-scan").classList.toggle("hidden", m==="base");
+  if(m !== "lev" && camLevOn) stopCamLev();
+  ["tri","dev","lev","base"].forEach(k => document.getElementById("tab-"+k).classList.toggle("on", k===m));
+  document.getElementById("pane-scan").classList.toggle("hidden", m==="base" || m==="lev");
+  document.getElementById("pane-lev").classList.toggle("hidden", m!=="lev");
   document.getElementById("pane-base").classList.toggle("hidden", m!=="base");
+  if(m === "lev") renderLev();
   document.getElementById("queueTitle").textContent =
     m==="tri" ? "Fila da triagem (roteiro completo)" : "Meu roteiro de devolução";
   render();
 }
-function addGtin(gtin){
+function addGtin(gtin, source){
   gtin = String(gtin||"").replace(/\D/g,"");
   if(!gtin) return;
+  if(!gtinCheckOk(gtin)){
+    document.getElementById("camhint").textContent =
+      "Leitura rejeitada: " + gtin + " não fecha o dígito verificador. Bipe de novo.";
+    if(navigator.vibrate) navigator.vibrate([80,60,80]);
+    return;
+  }
   if(!locs[gtin]){
     pendingUnknown = gtin;
+    pendingSource = source || "manual";
     document.getElementById("unknownName").textContent =
       (names.get(gtin) || "GTIN fora da listinha") + " · " + gtin;
     document.getElementById("unknownBox").classList.remove("hidden");
@@ -279,6 +367,15 @@ function addFromInput(){
   addGtin(el.value); el.value = ""; el.focus();
 }
 function addDemo(){ addGtin(document.getElementById("demoSel").value); }
+function cancelUnknown(){
+  const eraCamera = pendingSource === "camera";
+  pendingUnknown = null;
+  document.getElementById("unknownBox").classList.add("hidden");
+  const el = document.getElementById("gtin");
+  el.value = "";
+  document.getElementById("camhint").textContent = "Leitura cancelada — nada foi gravado.";
+  if(eraCamera) startCam(); else el.focus();
+}
 function saveUnknown(){
   const corr = parseInt(document.getElementById("uCorr").value,10);
   const mod  = parseInt(document.getElementById("uMod").value,10);
@@ -371,7 +468,7 @@ async function startCam(){
       try{
         const codes = await det.detect(v);
         if(codes.length){
-          stopCam(); addGtin(codes[0].rawValue);
+          stopCam(); addGtin(codes[0].rawValue, "camera");
           hint.textContent = "Lido: " + codes[0].rawValue;
           return;
         }
@@ -384,6 +481,161 @@ async function startCam(){
 function stopCam(){
   if(camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null; document.getElementById("cam").style.display = "none";
+}
+
+// ---------- Modo levantamento ----------
+function startLev(){
+  const corr = parseInt(document.getElementById("lCorr").value,10);
+  const mod  = parseInt(document.getElementById("lMod").value,10);
+  if(!(corr>=1 && corr<=13) || !(mod>0)){ alert("Informe corredor (1 a 13) e módulo."); return; }
+  levAddr = {corr, metade: document.getElementById("lMetade").value,
+             lado: document.getElementById("lLado").value, mod};
+  try{ localStorage.setItem("caminho-suave-lev-addr", JSON.stringify(levAddr)); }catch(e){}
+  levSession = []; lastLevNew = null; lastLevCode = "";
+  renderLev();
+  document.getElementById("gtinLev").focus();
+}
+function levSay(msg){
+  document.getElementById("levLast").textContent = msg;
+}
+function addLev(gtin){
+  gtin = String(gtin||"").replace(/\D/g,"");
+  if(!gtin) return;
+  if(!levAddr){ alert("Escolha o módulo primeiro (corredor, metade, lado e módulo)."); return; }
+  if(!gtinCheckOk(gtin)){
+    levSay("✕ Leitura rejeitada: " + gtin + " não fecha o dígito verificador.");
+    if(navigator.vibrate) navigator.vibrate([80,60,80]);
+    return;
+  }
+  const nome = names.get(gtin) || "Produto sem nome na listinha";
+  const atual = locs[gtin];
+  let status;
+  if(DEMO_GTINS.has(gtin) && !demoRemoved){
+    status = "demo";
+    levSay("Produto de demonstração — não entra no mapa: " + nome);
+  } else if(atual && sameLoc(atual, levAddr)){
+    status = "duplicado";
+    levSay("✓ Já estava neste módulo: " + nome);
+    if(navigator.vibrate) navigator.vibrate(40);
+  } else if(atual){
+    status = "conflito";
+    if(!levConflicts.some(c => c.gtin === gtin && sameLoc(c.novo, levAddr))){
+      levConflicts.push({gtin, nome, atual, novo: levAddr,
+                         quando: new Date().toISOString()});
+      persistConflicts();
+    }
+    levSay("⚠ Conflito: " + nome + " estava em " + locText(atual) +
+           " — anotado para revisão, mapa não sobrescrito.");
+    if(navigator.vibrate) navigator.vibrate([80,60,80]);
+  } else {
+    status = "novo";
+    localLocs[gtin] = Object.assign({}, levAddr);
+    lastLevNew = gtin;
+    refreshLocs(); persist();
+    levSay("✓ Registrado: " + nome);
+    if(navigator.vibrate) navigator.vibrate(60);
+  }
+  if(!levSession.some(x => x.gtin === gtin)){
+    levSession.unshift({gtin, nome, status});
+  } else {
+    const x = levSession.find(x => x.gtin === gtin);
+    x.status = status;
+  }
+  renderLev();
+}
+function addLevFromInput(){
+  const el = document.getElementById("gtinLev");
+  addLev(el.value); el.value = ""; el.focus();
+}
+function undoLev(){
+  if(!lastLevNew){ levSay("Nada novo para desfazer neste módulo."); return; }
+  const g = lastLevNew; lastLevNew = null;
+  delete localLocs[g];
+  levSession = levSession.filter(x => x.gtin !== g);
+  refreshLocs(); persist();
+  levSay("↩ Desfeito: " + g + " saiu do mapa.");
+  renderLev();
+}
+function renderLev(){
+  if(levAddr){
+    document.getElementById("lCorr").value = levAddr.corr;
+    document.getElementById("lMetade").value = levAddr.metade;
+    document.getElementById("lLado").value = levAddr.lado;
+    document.getElementById("lMod").value = levAddr.mod;
+    document.getElementById("levAddr").textContent =
+      "Levantando agora: " + locText(levAddr) + ".";
+  }
+  const novos = levSession.filter(x => x.status === "novo").length;
+  const dups  = levSession.filter(x => x.status === "duplicado").length;
+  const confs = levSession.filter(x => x.status === "conflito").length;
+  document.getElementById("levCount").textContent = levSession.length
+    ? levSession.length + " produto(s) distinto(s) bipado(s) neste módulo: " +
+      novos + " novo(s) no mapa, " + dups + " já conhecido(s), " +
+      confs + " conflito(s) para revisão."
+    : "";
+  document.getElementById("levEmpty").style.display = levSession.length ? "none" : "block";
+  const rotulo = {novo:"✓ novo no mapa", duplicado:"já estava aqui",
+                  conflito:"⚠ conflito p/ revisão", demo:"demonstração"};
+  document.getElementById("levList").innerHTML = levSession.map(x =>
+    `<div class="item"><div class="name">${escapeHtml(x.nome)}</div>
+     <div class="code">${x.gtin} · ${rotulo[x.status] || x.status}</div></div>`).join("");
+  document.getElementById("shareConfBtn").style.display =
+    levConflicts.length ? "block" : "none";
+  document.getElementById("levExportHint").textContent =
+    "As localizações levantadas entram na mesma exportação da aba Base (" +
+    Object.keys(exportableLocs(localLocs)).length + " aprendida(s) neste aparelho" +
+    (levConflicts.length ? ", " + levConflicts.length + " conflito(s) aguardando revisão" : "") + ").";
+}
+async function toggleCamLev(){
+  if(camLevOn){ stopCamLev(); return; }
+  const hint = document.getElementById("camhintLev");
+  if(!levAddr){ alert("Escolha o módulo primeiro (corredor, metade, lado e módulo)."); return; }
+  if(!window.isSecureContext){ hint.textContent = "Câmera bloqueada: esta página não está em HTTPS. É por isso que o app nasce hospedado."; return; }
+  if(!("BarcodeDetector" in window)){ hint.textContent = "Este navegador não tem BarcodeDetector nativo (no Firefox, por exemplo, não funciona). Use o Chrome ou digite o código."; return; }
+  try{
+    camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    const v = document.getElementById("camLev");
+    v.srcObject = camStream; v.style.display = "block"; await v.play();
+    camLevOn = true;
+    document.getElementById("camLevBtn").textContent = "⏹ Parar a câmera";
+    hint.textContent = "Bipando… aponte de produto em produto, sem pressa de fechar.";
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
+    const tick = async () => {
+      if(!camLevOn) return;
+      try{
+        const codes = await det.detect(v);
+        if(codes.length){
+          const code = String(codes[0].rawValue).replace(/\D/g,"");
+          const agora = Date.now();
+          // mesmo código na frente da câmera não vira bip repetido
+          if(code && (code !== lastLevCode || agora - lastLevAt > 4000)){
+            lastLevCode = code; lastLevAt = agora;
+            addLev(code);
+          }
+        }
+      }catch(e){}
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }catch(e){ hint.textContent = "Não consegui abrir a câmera: " + e.message; }
+}
+function stopCamLev(){
+  camLevOn = false;
+  if(camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null;
+  document.getElementById("camLev").style.display = "none";
+  document.getElementById("camLevBtn").textContent = "📷 Bipar com a câmera (contínuo)";
+}
+async function shareConflicts(){
+  const file = new File([JSON.stringify(levConflicts, null, 2)],
+    "conflitos-caminho-suave-" + exportFileName().slice(-15),
+    {type:"application/json"});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file],
+      title:"Caminho Suave — conflitos de localização"}); return; }
+    catch(e){ if(e.name === "AbortError") return; }
+  }
+  exportLocs(file);
 }
 
 function parseNamesText(text){
@@ -473,11 +725,13 @@ function exportLocs(file){
 }
 
 document.getElementById("gtin").addEventListener("keydown", e => { if(e.key === "Enter") addFromInput(); });
+document.getElementById("gtinLev").addEventListener("keydown", e => { if(e.key === "Enter") addLevFromInput(); });
 document.getElementById("demoSel").innerHTML =
   DEMO.map(p => `<option value="${p.gtin}">${escapeHtml(p.nome)}</option>`).join("");
 refreshLocs();
 applyDemoVisibility();
 render();
+renderLev();
 fetchCentral();
 fetchNamesFromSite();
 
