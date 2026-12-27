@@ -42,7 +42,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo (protótipo v2, não publicado).</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v3</b> — a listinha de nomes importada fica guardada no aparelho.</div>
 </header>
 
 <nav class="tabs">
@@ -137,9 +137,17 @@
     </div>
     <div class="box">
       <b>Listinha de nomes (GTIN + descrição)</b>
-      <p class="hint">Se o arquivo <code>nomes-ean.tsv.gz</code> um dia for publicado junto da página, o app carrega os nomes sozinho. Enquanto isso, importe o arquivo aqui — fica nesta sessão.</p>
+      <p class="hint">A listinha <b>não é pública</b>: no site ela vai <b>cifrada</b> (<code>nomes-ean.enc</code>) e só abre com o <b>arquivo-chave da equipe</b>, importado uma vez neste aparelho. Com a chave, o app baixa a listinha cifrada, decifra e guarda os nomes aqui — depois abre já nomeando, inclusive offline. Sem a chave, os produtos aparecem só pelo código.</p>
+      <label for="chaveFile">Arquivo-chave da equipe (recebido do mantenedor)</label>
+      <input type="file" id="chaveFile" accept=".json,application/json">
+      <p class="hint" id="chaveStatus">Verificando a chave da equipe neste aparelho…</p>
+      <button class="act ghost" id="removerChaveBtn" onclick="removerChaveEquipe()" disabled>Remover a chave da equipe deste aparelho</button>
+      <p class="hint" id="namesStatus">Procurando a listinha guardada neste aparelho…</p>
+      <button class="act ghost" id="apagarListinhaBtn" onclick="apagarListinha()" disabled>Apagar a listinha guardada</button>
+      <p class="hint">Apaga só os nomes guardados. Localizações aprendidas, fila e conflitos não são tocados.</p>
+      <label for="namesFile" style="margin-top:14px">Reserva manual: importar o <code>nomes-ean.tsv.gz</code></label>
       <input type="file" id="namesFile" accept=".gz,.tsv,.txt">
-      <p class="hint" id="namesStatus">Nenhuma listinha carregada ainda — usando só os nomes de demonstração. Importe o nomes-ean.tsv.gz para testar com GTIN real.</p>
+      <p class="hint">Só se o mantenedor passar o arquivo em mãos. Importar substitui a listinha guardada e também fica guardado neste aparelho.</p>
     </div>
     <div class="box">
       <b>Localizações aprendidas neste aparelho</b>
@@ -156,6 +164,8 @@
     </div>
   </section>
 </main>
+
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -176,9 +186,23 @@ const LS_LOCS = "caminho-suave-locs";
 const LS_QUEUE = "caminho-suave-queue";
 const LS_CENTRAL = "caminho-suave-central";
 const LS_SEM_DEMO = "caminho-suave-sem-demo";
+const LS_CHAVE_EQUIPE = "caminho-suave-chave-equipe";       // arquivo-chave importado
+const LS_REGISTRO_EQUIPE = "caminho-suave-registro-equipe"; // última cópia do registro público
 
 let mode = "tri";
-let names = new Map(DEMO.map(p => [p.gtin, p.nome]));
+// Nomes de demonstração vivem separados da listinha real: nunca se misturam
+// com ela, nunca são guardados no IndexedDB e nunca entram em exportação.
+const DEMO_NAMES = new Map(DEMO.map(p => [p.gtin, p.nome]));
+let listNames = new Map();       // listinha real (GTIN -> descrição)
+let listinhaMeta = null;         // {count, importedAt, source, persistida, erro, ...}
+let idbErroAbertura = null;      // IndexedDB indisponível: nomes só na sessão
+let chaveEquipe = loadJsonLS(LS_CHAVE_EQUIPE);       // {nome, senhaLocal, versaoChave}
+let registroEquipe = loadJsonLS(LS_REGISTRO_EQUIPE); // {nome, senhaRemota, versaoChave, revogada}
+let chaveAviso = "";             // última situação da chave/listinha cifrada, p/ a aba Base
+function nomeDe(gtin){
+  if(!demoRemoved && DEMO_NAMES.has(gtin)) return DEMO_NAMES.get(gtin);
+  return listNames.get(gtin);
+}
 let demoRemoved = loadFlag(LS_SEM_DEMO);
 let centralLocs = loadCentralCache();   // lista central (somente leitura)
 let localLocs = loadLocalLocs();        // aprendidas neste aparelho
@@ -197,6 +221,12 @@ let camStream = null;
 
 function loadFlag(key){
   try{ return localStorage.getItem(key) === "1"; }catch(e){ return false; }
+}
+function loadJsonLS(key){
+  try{
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return (v && typeof v === "object") ? v : null;
+  }catch(e){ return null; }
 }
 function normalizeLoc(l){
   if(!l || typeof l !== "object") return null;
@@ -346,7 +376,7 @@ function addGtin(gtin, source){
     pendingUnknown = gtin;
     pendingSource = source || "manual";
     document.getElementById("unknownName").textContent =
-      (names.get(gtin) || "GTIN fora da listinha") + " · " + gtin;
+      (nomeDe(gtin) || "GTIN fora da listinha") + " · " + gtin;
     document.getElementById("unknownBox").classList.remove("hidden");
     document.getElementById("uCorr").focus();
     return;
@@ -416,7 +446,7 @@ function render(){
     const l = locs[q.gtin];
     return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
       <div class="where">Corredor ${l.corr}, ${l.metade || "frente"}, ${l.lado==='D'?'direita':'esquerda'}, módulo ${l.mod}</div>
-      <div class="name">${escapeHtml(names.get(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
+      <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
       <div class="code">${q.gtin} · ${cartFor(l.corr).toLowerCase()}</div>
       ${mode==='dev' ? `<button class="done" onclick="markDone('${q.gtin}')">✓ Devolvido</button>` : ""}
       <div class="mini">
@@ -448,7 +478,7 @@ function removeDemoData(){
   if(!confirm("Remover os produtos e localizações de demonstração deste aparelho? As localizações reais aprendidas ficam.")) return;
   demoRemoved = true;
   try{ localStorage.setItem(LS_SEM_DEMO, "1"); }catch(e){}
-  DEMO.forEach(p => names.delete(p.gtin));
+  // nomes demo sao separados: basta a flag para eles sumirem da tela
   queue = queue.filter(q => !DEMO_GTINS.has(q.gtin));
   refreshLocs(); persist(); applyDemoVisibility(); render();
 }
@@ -507,7 +537,7 @@ function addLev(gtin){
     if(navigator.vibrate) navigator.vibrate([80,60,80]);
     return;
   }
-  const nome = names.get(gtin) || "Produto sem nome na listinha";
+  const nome = nomeDe(gtin) || "Produto sem nome na listinha";
   const atual = locs[gtin];
   let status;
   if(DEMO_GTINS.has(gtin) && !demoRemoved){
@@ -638,44 +668,422 @@ async function shareConflicts(){
   exportLocs(file);
 }
 
+// ---------- Listinha de nomes guardada no aparelho (IndexedDB) ----------
+// São ~7 MB de texto (131.437 linhas GTIN<TAB>descrição): localStorage não
+// serve. Guarda-se o texto TSV inteiro num registro só do IndexedDB e o
+// mapa em memória é montado na abertura. Se o IndexedDB não estiver
+// disponível ou falhar (quota, modo privado...), os nomes valem só na
+// sessão, com aviso claro na tela — nunca falha em silêncio nem trava.
+const IDB_NAME = "caminho-suave";
+const IDB_STORE = "dados";
+const IDB_KEY = "listinha-nomes";
+
 function parseNamesText(text){
-  let n = 0;
-  for(const line of text.split(/\r?\n/)){
+  const map = new Map();
+  for(const line of String(text).split(/\r?\n/)){
     const tab = line.indexOf("\t");
-    if(tab > 0){ names.set(line.slice(0,tab).trim(), line.slice(tab+1).trim()); n++; }
+    if(tab > 0) map.set(line.slice(0,tab).trim(), line.slice(tab+1).trim());
   }
-  return n;
+  return map;
 }
 async function gunzipText(stream){
   const ds = stream.pipeThrough(new DecompressionStream("gzip"));
   return await new Response(ds).text();
 }
-document.getElementById("namesFile").addEventListener("change", async ev => {
-  const f = ev.target.files[0]; if(!f) return;
+function idbOpen(){
+  return new Promise((resolve, reject) => {
+    if(typeof indexedDB === "undefined" || !indexedDB){
+      reject(new Error("IndexedDB indisponível neste navegador"));
+      return;
+    }
+    let req;
+    try{ req = indexedDB.open(IDB_NAME, 1); }
+    catch(e){ reject(e); return; }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("falha ao abrir o IndexedDB"));
+    req.onblocked = () => reject(new Error("IndexedDB bloqueado por outra aba aberta"));
+  });
+}
+async function idbOp(mode, fn){
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    let tx, req, resultado;
+    try{
+      tx = db.transaction(IDB_STORE, mode);
+      req = fn(tx.objectStore(IDB_STORE));
+    }catch(e){
+      if(db.close) db.close();
+      reject(e);
+      return;
+    }
+    req.onsuccess = () => { resultado = req.result; };
+    req.onerror = () => reject(req.error || new Error("falha no IndexedDB"));
+    // Só considera gravado quando a transação confirma (commit).
+    tx.oncomplete = () => { if(db.close) db.close(); resolve(resultado); };
+    tx.onerror = () => reject(tx.error || new Error("falha no IndexedDB"));
+    tx.onabort = () => reject(tx.error || new Error("gravação no IndexedDB abortada"));
+  });
+}
+function idbGetListinha(){ return idbOp("readonly", s => s.get(IDB_KEY)); }
+function idbPutListinha(rec){ return idbOp("readwrite", s => s.put(rec, IDB_KEY)); }
+function idbDeleteListinha(){ return idbOp("readwrite", s => s.delete(IDB_KEY)); }
+
+function fmtDataHora(iso){
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleString("pt-BR");
+}
+function atualizarStatusListinha(){
+  const status = document.getElementById("namesStatus");
+  const btn = document.getElementById("apagarListinhaBtn");
+  btn.disabled = !listinhaMeta;
+  if(!listinhaMeta){
+    status.textContent = idbErroAbertura
+      ? "⚠ Este navegador não deixou guardar a listinha no aparelho (" +
+        idbErroAbertura + "). Se importar, os nomes valem só nesta sessão."
+      : "Nenhuma listinha guardada ainda. Importe o arquivo-chave da equipe " +
+        "acima para o app baixar e decifrar a listinha do site, ou use a " +
+        "reserva manual com o nomes-ean.tsv.gz.";
+    return;
+  }
+  const n = listinhaMeta.count.toLocaleString("pt-BR");
+  const quando = fmtDataHora(listinhaMeta.importedAt);
+  if(listinhaMeta.persistida){
+    status.textContent = "Listinha guardada neste aparelho: " + n + " nomes" +
+      (quando ? ", importada em " + quando : "") +
+      (listinhaMeta.source ? " (" + listinhaMeta.source + ")" : "") +
+      ". O app abre já nomeando, inclusive offline." +
+      (listinhaMeta.persistente === false
+        ? " O navegador não concedeu armazenamento persistente: se o aparelho " +
+          "apertar o espaço, ele pode limpar a cópia — aí é só importar de novo."
+        : "");
+  }else{
+    status.textContent = "⚠ Listinha carregada só nesta sessão: " + n + " nomes. " +
+      "Não consegui guardar no aparelho" +
+      (listinhaMeta.erro ? " (" + listinhaMeta.erro + ")" : "") +
+      " — ao fechar o app, será preciso importar de novo.";
+  }
+}
+// Pede armazenamento persistente sem bloquear nada se for negado.
+async function pedirPersistencia(){
+  try{
+    if(navigator.storage && navigator.storage.persist){
+      const ok = await navigator.storage.persist();
+      if(listinhaMeta){
+        listinhaMeta.persistente = !!ok;
+        atualizarStatusListinha();
+      }
+    }
+  }catch(e){ /* negado ou indisponível: segue o jogo */ }
+}
+// Aplica uma listinha nova (importada ou vinda do site) e tenta guardar.
+// Importar de novo substitui a guardada. Se guardar falhar, vale na sessão.
+async function aplicarListinha(texto, meta){
+  const map = parseNamesText(texto);
+  if(map.size === 0) throw new Error("nenhum nome reconhecido no arquivo");
+  listNames = map;
+  listinhaMeta = Object.assign({}, meta, {count: map.size, persistida: false});
+  atualizarStatusListinha();
+  render(); renderLev();
+  try{
+    await idbPutListinha({
+      texto, count: map.size, importedAt: listinhaMeta.importedAt,
+      source: listinhaMeta.source || "",
+      siteEtag: listinhaMeta.siteEtag || null,
+      siteLastModified: listinhaMeta.siteLastModified || null,
+      versaoChave: listinhaMeta.versaoChave || null
+    });
+    listinhaMeta.persistida = true;
+    listinhaMeta.erro = null;
+    idbErroAbertura = null;
+    pedirPersistencia();
+  }catch(e){
+    listinhaMeta.persistida = false;
+    listinhaMeta.erro = (e && e.message) || String(e);
+  }
+  atualizarStatusListinha();
+  return map.size;
+}
+async function carregarListinhaGuardada(){
+  try{
+    const rec = await idbGetListinha();
+    if(rec && typeof rec.texto === "string" && rec.texto){
+      const map = parseNamesText(rec.texto);
+      if(map.size > 0){
+        listNames = map;
+        listinhaMeta = {
+          count: map.size, importedAt: rec.importedAt || null,
+          source: rec.source || "", persistida: true,
+          siteEtag: rec.siteEtag || null,
+          siteLastModified: rec.siteLastModified || null,
+          versaoChave: rec.versaoChave || null
+        };
+        pedirPersistencia();
+      }
+    }
+  }catch(e){
+    // Sem IndexedDB a listinha não persiste; avisa na aba Base e segue.
+    idbErroAbertura = (e && e.message) || String(e);
+  }
+  atualizarStatusListinha();
+  render(); renderLev();
+}
+async function apagarListinha(){
+  if(!listinhaMeta) return;
+  if(!confirm("Apagar a listinha de nomes guardada neste aparelho? " +
+              "Localizações aprendidas, fila e conflitos ficam.")) return;
+  listNames = new Map();
+  listinhaMeta = null;
+  atualizarStatusListinha();
+  render(); renderLev();
+  try{
+    await idbDeleteListinha();
+  }catch(e){
+    idbErroAbertura = (e && e.message) || String(e);
+    atualizarStatusListinha();
+    alert("Os nomes saíram desta sessão, mas não consegui apagar a cópia " +
+          "guardada (" + idbErroAbertura + "). Ela pode voltar na próxima abertura.");
+  }
+}
+async function importarListinhaManual(f){
   const status = document.getElementById("namesStatus");
   status.textContent = "Lendo " + f.name + "…";
+  const text = f.name.endsWith(".gz") ? await gunzipText(f.stream()) : await f.text();
+  return aplicarListinha(text, {
+    importedAt: new Date().toISOString(),
+    source: "arquivo " + f.name, siteEtag: null, siteLastModified: null,
+    versaoChave: null
+  });
+}
+document.getElementById("namesFile").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; if(!f) return;
   try{
-    const text = f.name.endsWith(".gz") ? await gunzipText(f.stream()) : await f.text();
-    const n = parseNamesText(text);
-    status.textContent = "Listinha carregada: " + n.toLocaleString("pt-BR") + " nomes. Agora digite ou escaneie qualquer GTIN real na aba Triagem.";
-    render();
-  }catch(e){ status.textContent = "Não consegui ler o arquivo: " + e.message; }
+    await importarListinhaManual(f);
+  }catch(e){
+    // Arquivo ruim não derruba a listinha que já estava valendo.
+    atualizarStatusListinha();
+    alert("Não consegui importar esse arquivo: " + e.message +
+          (listinhaMeta ? "\nA listinha anterior continua valendo." : ""));
+  }
+  ev.target.value = "";
 });
 
-// Se um dia nomes-ean.tsv.gz for publicado junto da página, carrega sozinho.
-// Se não estiver lá (404) ou estiver offline, segue em silêncio: a
-// importação manual acima continua sendo o caminho que funciona hoje.
-async function fetchNamesFromSite(){
+// ---------- Listinha cifrada com chave única da equipe ----------
+// A listinha NÃO é pública: no site vão só o arquivo cifrado
+// (nomes-ean.enc, JSON com base64; AES-256-GCM sobre o TSV gzipado) e o
+// registro público chave-equipe.json (nome + senha remota + versão da
+// chave — a senha remota é pública, não é segredo). A chave de decifração
+// é partida, no espírito do mini certificado do Bipou, e só se recompõe
+// com as três partes juntas:
+//   nome da equipe + senha local (arquivo-chave, distribuído em mãos)
+//   + senha remota (registro publicado).
+// Quem gera/cifra é o mantenedor, no aparelho dele, com o segredo dele;
+// aqui no app só se decifra. Sem chave, com chave errada ou com o registro
+// revogado/ausente, a listinha do site não abre — e nenhuma falha apaga a
+// cópia já guardada neste aparelho.
+function b64ToBytes(b64){
+  const bin = atob(String(b64 || ""));
+  const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function validarArquivoChave(obj){
+  if(!obj || obj.formato !== "arquivo-chave-equipe-caminho-suave") return null;
+  if(!obj.nome || !obj.senhaLocal || !(obj.versaoChave >= 1)) return null;
+  try{ if(b64ToBytes(obj.senhaLocal).length !== 32) return null; }catch(e){ return null; }
+  return {nome: String(obj.nome), senhaLocal: String(obj.senhaLocal),
+          versaoChave: obj.versaoChave};
+}
+function validarRegistroEquipe(obj){
+  if(!obj || obj.formato !== "chave-equipe-caminho-suave") return null;
+  if(!obj.nome || !(obj.versaoChave >= 1)) return null;
+  if(!obj.revogada && !obj.senhaRemota) return null;
+  return {nome: String(obj.nome), senhaRemota: obj.senhaRemota || null,
+          versaoChave: obj.versaoChave, revogada: !!obj.revogada,
+          atualizadoEm: obj.atualizadoEm || null};
+}
+// K = senhaLocal XOR SHA-256("caminho-suave:local:" + nome + "\n" + senhaRemota)
+async function derivarChaveLista(nome, senhaLocalB64, senhaRemota){
+  const local = b64ToBytes(senhaLocalB64);
+  const mascara = new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("caminho-suave:local:" + nome + "\n" + senhaRemota)));
+  const k = new Uint8Array(32);
+  for(let i = 0; i < 32; i++) k[i] = local[i] ^ mascara[i];
+  return crypto.subtle.importKey("raw", k, {name:"AES-GCM"}, false, ["decrypt"]);
+}
+async function decifrarListinha(enc, chave, registro){
+  if(!enc || enc.formato !== "nomes-ean-enc" ||
+     enc.algoritmo !== "AES-256-GCM" || enc.compressao !== "gzip"){
+    throw new Error("arquivo cifrado em formato desconhecido");
+  }
+  if(enc.nome !== chave.nome || enc.versaoChave !== chave.versaoChave ||
+     enc.nome !== registro.nome || enc.versaoChave !== registro.versaoChave){
+    throw new Error("a listinha cifrada é de outra chave (nome ou versão não batem)");
+  }
+  const key = await derivarChaveLista(chave.nome, chave.senhaLocal, registro.senhaRemota);
+  const aad = new TextEncoder().encode(
+    "caminho-suave|" + enc.nome + "|" + enc.versaoChave);
+  let gz;
   try{
-    const r = await fetch("nomes-ean.tsv.gz");
-    if(!r.ok || !r.body) return;
-    const n = parseNamesText(await gunzipText(r.body));
-    if(n > 0){
-      document.getElementById("namesStatus").textContent =
-        "Listinha carregada do site: " + n.toLocaleString("pt-BR") + " nomes.";
-      render();
+    gz = await crypto.subtle.decrypt(
+      {name:"AES-GCM", iv: b64ToBytes(enc.iv), additionalData: aad},
+      key, b64ToBytes(enc.dados));
+  }catch(e){
+    throw new Error("a chave não abriu a listinha (arquivo-chave errado ou " +
+                    "listinha cifrada corrompida)");
+  }
+  return gunzipText(new Response(gz).body);
+}
+// Só baixa o .enc (~2,3 MB) se houver prova de novidade, para não gastar
+// rede à toa: sem cópia guardada, ETag diferente da cópia do site, versão
+// de chave nova, ou arquivo do site comprovadamente mais novo que uma
+// importação manual.
+function deveBaixarEnc(meta, etag, lastModified, versaoChave){
+  if(!meta) return true;
+  if(meta.versaoChave && meta.versaoChave !== versaoChave) return true;
+  if(etag && meta.siteEtag) return etag !== meta.siteEtag;
+  const siteTime = lastModified ? Date.parse(lastModified) : NaN;
+  const localTime = Date.parse(meta.importedAt || "");
+  if(siteTime > localTime) return true;
+  return !meta.siteEtag && !meta.versaoChave && !(siteTime > 0);
+}
+function atualizarStatusChave(){
+  const el = document.getElementById("chaveStatus");
+  const btn = document.getElementById("removerChaveBtn");
+  btn.disabled = !chaveEquipe;
+  if(chaveAviso){ el.textContent = chaveAviso; return; }
+  el.textContent = chaveEquipe
+    ? "Chave da equipe guardada neste aparelho (" + chaveEquipe.nome +
+      ", versão " + chaveEquipe.versaoChave + ")."
+    : "Sem arquivo-chave neste aparelho: a listinha cifrada do site não abre. " +
+      "Peça o arquivo-chave da equipe ao mantenedor.";
+}
+function avisarChave(msg){ chaveAviso = msg; atualizarStatusChave(); }
+
+// Busca o registro público e, se a chave permitir, a listinha cifrada.
+// Falha de rede/offline é silenciosa (vale o cache e a cópia guardada);
+// 404, revogação e chave errada geram aviso claro na aba Base. Nunca apaga
+// a listinha já guardada — nem mesmo com revogação: ela só impede baixar e
+// decifrar lista nova (a cópia já decifrada no aparelho é do usuário;
+// apagar é o botão "Apagar a listinha guardada").
+async function sincronizarListinhaDoSite(opcoes){
+  const forcar = !!(opcoes && opcoes.forcar);
+  let registroDoServidor = false;
+  try{
+    const r = await fetch("chave-equipe.json", {cache:"no-cache"});
+    if(r.ok){
+      const reg = validarRegistroEquipe(await r.json());
+      if(reg){
+        registroEquipe = reg;
+        registroDoServidor = true;
+        try{ localStorage.setItem(LS_REGISTRO_EQUIPE, JSON.stringify(reg)); }catch(e){}
+      }
+    }else if(r.status === 404){
+      // O servidor respondeu e o registro não está lá: sem registro não há
+      // senha remota, e a listinha do site não abre (vale a cópia guardada).
+      registroEquipe = null;
+      registroDoServidor = true;
+      try{ localStorage.removeItem(LS_REGISTRO_EQUIPE); }catch(e){}
     }
-  }catch(e){ /* sem listinha no site ou offline: nada a fazer */ }
+  }catch(e){ /* offline: usa a última cópia do registro, sem alarde */ }
+
+  if(!chaveEquipe){ chaveAviso = ""; atualizarStatusChave(); return "sem-chave"; }
+  if(!registroEquipe){
+    avisarChave(registroDoServidor
+      ? "⚠ O registro da chave da equipe não está publicado no site, então a " +
+        "listinha cifrada não abre por aqui. A cópia já guardada (se houver) " +
+        "continua valendo, e a reserva manual funciona."
+      : "Sem rede para conferir o registro da chave da equipe — usando o que " +
+        "já está guardado neste aparelho.");
+    return "sem-registro";
+  }
+  if(registroEquipe.revogada){
+    avisarChave("⛔ A chave da equipe foi revogada pelo mantenedor: este " +
+      "aparelho não baixa nem decifra listinha nova. A cópia já guardada " +
+      "continua aqui até você apagá-la na aba Base. Peça o arquivo-chave novo.");
+    return "revogada";
+  }
+  if(registroEquipe.nome !== chaveEquipe.nome ||
+     registroEquipe.versaoChave !== chaveEquipe.versaoChave){
+    avisarChave("⚠ O arquivo-chave deste aparelho é de outra versão da chave " +
+      "da equipe (aparelho: v" + chaveEquipe.versaoChave + ", site: v" +
+      registroEquipe.versaoChave + "). Importe o arquivo-chave novo para " +
+      "atualizar a listinha; a cópia guardada continua valendo.");
+    return "versao-diferente";
+  }
+
+  let etag = null, lastModified = null;
+  try{
+    const head = await fetch("nomes-ean.enc", {method:"HEAD", cache:"no-cache"});
+    if(head && head.status === 404){
+      avisarChave("⚠ A listinha cifrada ainda não está publicada no site " +
+        "(nomes-ean.enc não encontrado). A cópia já guardada continua valendo.");
+      return "enc-ausente";
+    }
+    if(head && head.ok){
+      etag = head.headers.get("etag");
+      lastModified = head.headers.get("last-modified");
+    }
+  }catch(e){ /* offline: tenta o GET, que pode vir do cache do service worker */ }
+
+  if(!forcar && !deveBaixarEnc(listinhaMeta, etag, lastModified,
+                                registroEquipe.versaoChave)){
+    chaveAviso = ""; atualizarStatusChave();
+    return "ja-atualizada";
+  }
+  try{
+    const r = await fetch("nomes-ean.enc", {cache:"no-cache"});
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const enc = await r.json();
+    const texto = await decifrarListinha(enc, chaveEquipe, registroEquipe);
+    await aplicarListinha(texto, {
+      importedAt: new Date().toISOString(),
+      source: "site do app (listinha cifrada da equipe)",
+      siteEtag: r.headers.get("etag") || etag,
+      siteLastModified: r.headers.get("last-modified") || lastModified,
+      versaoChave: registroEquipe.versaoChave
+    });
+    chaveAviso = ""; atualizarStatusChave();
+    return "atualizada";
+  }catch(e){
+    avisarChave("⚠ Não consegui abrir a listinha cifrada do site: " +
+      ((e && e.message) || e) + ". A cópia já guardada (se houver) continua " +
+      "valendo e a reserva manual funciona.");
+    return "falhou";
+  }
+}
+async function importarChaveEquipe(obj){
+  const chave = validarArquivoChave(obj);
+  if(!chave) throw new Error("esse arquivo não é um arquivo-chave da equipe válido");
+  chaveEquipe = chave;
+  try{ localStorage.setItem(LS_CHAVE_EQUIPE, JSON.stringify(chave)); }catch(e){}
+  chaveAviso = ""; atualizarStatusChave();
+  return sincronizarListinhaDoSite({forcar:true});
+}
+document.getElementById("chaveFile").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  try{
+    await importarChaveEquipe(JSON.parse(await f.text()));
+  }catch(e){
+    alert("Não consegui importar esse arquivo-chave: " + e.message);
+  }
+  ev.target.value = "";
+});
+function removerChaveEquipe(){
+  if(!chaveEquipe) return;
+  if(!confirm("Remover o arquivo-chave da equipe deste aparelho? " +
+              "A listinha já guardada continua; só param as atualizações do site.")) return;
+  chaveEquipe = null;
+  try{ localStorage.removeItem(LS_CHAVE_EQUIPE); }catch(e){}
+  chaveAviso = ""; atualizarStatusChave();
+}
+async function iniciarListinha(){
+  atualizarStatusChave();
+  await carregarListinhaGuardada();
+  await sincronizarListinhaDoSite();
 }
 
 // Lista central: online, atualiza e guarda cópia; offline, usa a cópia.
@@ -688,6 +1096,8 @@ async function fetchCentral(){
     centralLocs = parseCentral(data);
     try{ localStorage.setItem(LS_CENTRAL, JSON.stringify(data)); }catch(e){}
     refreshLocs(); render();
+    document.getElementById("centralVersaoRodape").textContent =
+      "lista central de localizações v" + (data.versao || 1);
     status.textContent = "Lista central versão " + (data.versao || 1) + ": " +
       Object.keys(centralLocs).length + " localização(ões), atualizada agora" +
       (data.atualizadoEm ? " (publicada em " + data.atualizadoEm + ")" : "") + ".";
@@ -733,7 +1143,7 @@ applyDemoVisibility();
 render();
 renderLev();
 fetchCentral();
-fetchNamesFromSite();
+iniciarListinha();
 
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   navigator.serviceWorker.register("service-worker.js").catch(() => {});

@@ -1,9 +1,9 @@
 'use strict';
 
 // Cache versionado: ao publicar uma versão nova do app, suba o número.
-// A troca de cache nunca apaga os dados do aparelho (localStorage fica fora daqui)
+// A troca de cache nunca apaga os dados do aparelho (localStorage e a listinha no IndexedDB ficam fora daqui)
 // e nenhuma atualização força reload no meio da devolução.
-const CACHE = 'caminho-suave-v2';
+const CACHE = 'caminho-suave-v3';
 const PRE_CACHE = [
   './',
   'index.html',
@@ -29,9 +29,11 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Network-first para tudo que é do próprio site (app shell, localizacoes.json
-// e, quando existir, nomes-ean.tsv.gz): online, pega o mais novo e guarda;
-// offline, serve a última cópia guardada.
+// Network-first para tudo que é do próprio site (app shell, localizacoes.json,
+// chave-equipe.json e nomes-ean.enc quando publicados): online, pega o mais
+// novo e guarda; offline, serve a última cópia guardada. O .enc e o registro
+// NÃO entram no pré-cache: podem não existir ainda, e 404 no install
+// derrubaria a instalação do service worker.
 self.addEventListener('fetch', event => {
   const pedido = event.request;
   if (pedido.method !== 'GET') return;
