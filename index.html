@@ -55,7 +55,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.3</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -219,7 +219,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -392,7 +392,9 @@ function loadCentralCache(){
 function loadQueue(){
   try{
     const q = JSON.parse(localStorage.getItem(LS_QUEUE) || localStorage.getItem("dev-queue") || "[]");
-    return Array.isArray(q) ? q.filter(x => x && x.gtin) : [];
+    return Array.isArray(q) ? q.filter(x => x && x.gtin).map(x => x.bilhete
+      ? {gtin: x.gtin, qty: x.qty, bilhete: String(x.bilhete).slice(0,20)}
+      : {gtin: x.gtin, qty: x.qty}) : [];
   }catch(e){ return []; }
 }
 function persist(){
@@ -520,7 +522,7 @@ function render(){
     return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
       <div class="where">Corredor ${l.corr}, ${l.metade || "frente"}, ${l.lado==='D'?'direita':'esquerda'}, módulo ${l.mod}</div>
       <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
-      <div class="code">${q.gtin} · ${cartFor(l.corr).toLowerCase()}${ticketLocs[q.gtin] && !localLocs[q.gtin] && sameLoc(ticketLocs[q.gtin], l) ? " · localização do bilhete" : ""}</div>
+      <div class="code">${q.gtin} · ${q.bilhete ? "bilhete do carrinho " + escapeHtml(q.bilhete) : cartFor(l.corr).toLowerCase()}${ticketLocs[q.gtin] && !localLocs[q.gtin] && sameLoc(ticketLocs[q.gtin], l) ? " · localização do bilhete" : ""}</div>
       ${mode==='dev' ? `<button class="done" onclick="markDone('${q.gtin}')">✓ Devolvido</button>` : ""}
       <div class="mini">
         <button onclick="changeQty('${q.gtin}',1)">+1 igual</button>
@@ -843,13 +845,17 @@ function mergeTicket(queueAtual, ticketLocsAtual, ticket, modo){
   });
   let queue;
   if(modo === "substituir"){
-    queue = t.itens.map(it => ({gtin: it.gtin, qty: it.qty}));
+    queue = t.itens.map(it => ({gtin: it.gtin, qty: it.qty, bilhete: t.carrinho}));
   }else{
-    queue = (queueAtual || []).map(q => ({gtin: q.gtin, qty: q.qty}));
+    queue = (queueAtual || []).map(q => q.bilhete
+      ? {gtin: q.gtin, qty: q.qty, bilhete: q.bilhete}
+      : {gtin: q.gtin, qty: q.qty});
     for(const it of t.itens){
       const achou = queue.find(q => q.gtin === it.gtin);
-      if(achou) achou.qty = Math.min(999, achou.qty + it.qty);
-      else queue.push({gtin: it.gtin, qty: it.qty});
+      if(achou){
+        achou.qty = Math.min(999, achou.qty + it.qty);
+        achou.bilhete = t.carrinho;
+      }else queue.push({gtin: it.gtin, qty: it.qty, bilhete: t.carrinho});
     }
   }
   return {queue, ticketLocs};
