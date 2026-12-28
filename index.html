@@ -55,7 +55,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.1</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.2</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -217,7 +217,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.2 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -611,7 +611,10 @@ function stopCam(){
 // Node extraírem exatamente o código que roda no aparelho.
 
 // ---------- Carrinhos configuráveis ----------
-const CART_LETTERS = "ABCDEFGHIJKLM";
+// Função (não const): o estado inicial lê os carrinhos guardados antes
+// deste bloco executar, e const aqui estaria em zona morta temporal —
+// foi o defeito que travou a v4/v4.1 no aparelho com configuração salva.
+function cartLetter(i){ return "ABCDEFGHIJKLM"[i]; }
 function defaultCarts(){
   return [
     {nome:"A", corredores:[1,2,3,4]},
@@ -630,7 +633,7 @@ function balancedCarts(n){
     const tam = base + (i < resto ? 1 : 0);
     const corredores = [];
     for(let j = 0; j < tam; j++) corredores.push(corr++);
-    carts.push({nome: CART_LETTERS[i], corredores});
+    carts.push({nome: cartLetter(i), corredores});
   }
   return carts;
 }
@@ -643,7 +646,7 @@ function normalizeCarts(obj){
     const corredores = [...new Set(c.corredores
       .map(x => parseInt(x,10)).filter(x => x >= 1 && x <= 13))]
       .sort((a,b) => a-b);
-    carts.push({nome: CART_LETTERS[i], corredores});
+    carts.push({nome: cartLetter(i), corredores});
   }
   return carts;
 }
