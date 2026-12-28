@@ -3,7 +3,7 @@
 // Cache versionado: ao publicar uma versão nova do app, suba o número.
 // A troca de cache nunca apaga os dados do aparelho (localStorage e a listinha no IndexedDB ficam fora daqui)
 // e nenhuma atualização força reload no meio da devolução.
-const CACHE = 'caminho-suave-v4';
+const CACHE = 'caminho-suave-v4-1';
 const PRE_CACHE = [
   './',
   'index.html',
@@ -40,8 +40,12 @@ self.addEventListener('fetch', event => {
   const url = new URL(pedido.url);
   if (url.origin !== self.location.origin) return;
 
+  // Rede lenta não deixa a tela refém: em 8 s sem resposta, vale o cache.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
   event.respondWith(
-    fetch(pedido)
+    fetch(pedido, { signal: ctl.signal })
+      .then(resposta => { clearTimeout(timer); return resposta; })
       .then(resposta => {
         if (resposta && resposta.ok) {
           const copia = resposta.clone();

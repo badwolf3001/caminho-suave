@@ -55,7 +55,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.1</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -217,7 +217,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -1821,6 +1821,18 @@ function atualizarStatusChave(){
       "Peça o arquivo-chave da equipe ao mantenedor.";
 }
 function avisarChave(msg){ chaveAviso = msg; atualizarStatusChave(); }
+// Rede nunca deixa a tela refém: toda busca tem tempo limite e, ao
+// estourar, vale o que já está guardado no aparelho.
+async function fetchComTimeout(url, opcoes, ms){
+  const ctl = ("AbortController" in window) ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), ms || 8000) : null;
+  try{
+    return await fetch(url, Object.assign({}, opcoes || {},
+      ctl ? {signal: ctl.signal} : {}));
+  }finally{
+    if(timer) clearTimeout(timer);
+  }
+}
 
 // Busca o registro público e, se a chave permitir, a listinha cifrada.
 // Falha de rede/offline é silenciosa (vale o cache e a cópia guardada);
@@ -1832,7 +1844,7 @@ async function sincronizarListinhaDoSite(opcoes){
   const forcar = !!(opcoes && opcoes.forcar);
   let registroDoServidor = false;
   try{
-    const r = await fetch("chave-equipe.json", {cache:"no-cache"});
+    const r = await fetchComTimeout("chave-equipe.json", {cache:"no-cache"}, 8000);
     if(r.ok){
       const reg = validarRegistroEquipe(await r.json());
       if(reg){
@@ -1876,7 +1888,7 @@ async function sincronizarListinhaDoSite(opcoes){
 
   let etag = null, lastModified = null;
   try{
-    const head = await fetch("nomes-ean.enc", {method:"HEAD", cache:"no-cache"});
+    const head = await fetchComTimeout("nomes-ean.enc", {method:"HEAD", cache:"no-cache"}, 8000);
     if(head && head.status === 404){
       avisarChave("⚠ A listinha cifrada ainda não está publicada no site " +
         "(nomes-ean.enc não encontrado). A cópia já guardada continua valendo.");
@@ -1894,7 +1906,7 @@ async function sincronizarListinhaDoSite(opcoes){
     return "ja-atualizada";
   }
   try{
-    const r = await fetch("nomes-ean.enc", {cache:"no-cache"});
+    const r = await fetchComTimeout("nomes-ean.enc", {cache:"no-cache"}, 30000);
     if(!r.ok) throw new Error("HTTP " + r.status);
     const enc = await r.json();
     const texto = await decifrarListinha(enc, chaveEquipe, registroEquipe);
@@ -1949,7 +1961,7 @@ async function iniciarListinha(){
 async function fetchCentral(){
   const status = document.getElementById("centralStatus");
   try{
-    const r = await fetch("localizacoes.json", {cache:"no-cache"});
+    const r = await fetchComTimeout("localizacoes.json", {cache:"no-cache"}, 8000);
     if(!r.ok) throw new Error("HTTP " + r.status);
     const data = await r.json();
     centralLocs = parseCentral(data);
@@ -1997,14 +2009,22 @@ document.getElementById("gtin").addEventListener("keydown", e => { if(e.key === 
 document.getElementById("gtinLev").addEventListener("keydown", e => { if(e.key === "Enter") addLevFromInput(); });
 document.getElementById("demoSel").innerHTML =
   DEMO.map(p => `<option value="${p.gtin}">${escapeHtml(p.nome)}</option>`).join("");
-refreshLocs();
-applyDemoVisibility();
-render();
-renderLev();
-renderCartConfig();
-fetchCentral();
-iniciarListinha();
-checkHashTicket();
+// Inicialização isolada por etapa: um erro numa parte não pode impedir
+// as outras — em especial os status da aba Base e as buscas de rede.
+function etapaInicio(nome, fn){
+  try{ fn(); }catch(e){
+    if(window.console) console.error("Caminho Suave: erro em " + nome, e);
+  }
+}
+etapaInicio("status da chave", atualizarStatusChave);
+etapaInicio("localizações", refreshLocs);
+etapaInicio("demonstração", applyDemoVisibility);
+etapaInicio("fila", render);
+etapaInicio("levantar", renderLev);
+etapaInicio("carrinhos", renderCartConfig);
+etapaInicio("central", fetchCentral);
+etapaInicio("listinha", iniciarListinha);
+etapaInicio("bilhete no link", checkHashTicket);
 
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   navigator.serviceWorker.register("service-worker.js").catch(() => {});
