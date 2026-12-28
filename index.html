@@ -55,7 +55,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.2</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.3</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -66,7 +66,7 @@
 </nav>
 
 <main>
-  <div class="demo" id="demoBanner"><b>Dados de demonstração:</b> os produtos de exemplo são fictícios e estão marcados como “(demo)”, só para sentir o fluxo. Eles <b>nunca</b> entram na exportação de localizações, e dá para removê-los de vez na aba Base.<br><b>Loja:</b> olhando dos caixas para a área fria, o corredor 1 (Bebidas) fica na <b>direita</b> e o 13 na <b>esquerda</b>. Módulos contam dos caixas para a área fria e recomeçam depois do transversal.</div>
+  <div class="demo" id="demoBanner"><span id="demoBannerText"><b>Dados de demonstração:</b> os produtos de exemplo são fictícios e estão marcados como “(demo)”, só para sentir o fluxo. Eles <b>nunca</b> entram na exportação de localizações, e dá para removê-los de vez na aba Base.<br></span><b>Loja:</b> olhando dos caixas para a área fria, o corredor 1 (Bebidas) fica na <b>direita</b> e o 13 na <b>esquerda</b>. Módulos contam dos caixas para a área fria e recomeçam depois do transversal.</div>
 
   <div class="box hidden" id="ticketImport">
     <b id="ticketImportTitle">Lista de carrinho recebida</b>
@@ -192,10 +192,12 @@
       <b>Localizações aprendidas neste aparelho</b>
       <p class="hint" id="locStatus"></p>
       <button class="act" onclick="shareLocs()">📤 Compartilhar localizações</button>
-      <p class="hint">Abre a tela de compartilhar do Android (WhatsApp, e-mail…) com o arquivo de localizações aprendidas — <b>sem</b> os itens de demonstração. Se o aparelho não aceitar compartilhar arquivo, cai para o download do mesmo arquivo.</p>
+      <p class="hint">Abre a tela de compartilhar do Android (WhatsApp, e-mail…) com o arquivo de localizações aprendidas<span id="demoExportNote"> — <b>sem</b> os itens de demonstração</span>. Se o aparelho não aceitar compartilhar arquivo, cai para o download do mesmo arquivo.</p>
       <button class="act ghost" onclick="exportLocs()">Baixar localizações (JSON)</button>
-      <button class="act ghost" id="removeDemoBtn" onclick="removeDemoData()">Remover dados de demonstração</button>
-      <p class="hint">Remove os produtos fictícios, as localizações deles e os itens de demonstração que estiverem na fila. As localizações reais aprendidas não são tocadas.</p>
+      <div id="demoRemoveBox">
+        <button class="act ghost" id="removeDemoBtn" onclick="removeDemoData()">Remover dados de demonstração</button>
+        <p class="hint">Remove os produtos fictícios, as localizações deles e os itens de demonstração que estiverem na fila. As localizações reais aprendidas não são tocadas.</p>
+      </div>
     </div>
     <div class="box">
       <b>Carrinhos da triagem</b>
@@ -217,7 +219,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.2 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -547,10 +549,11 @@ function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 
 function applyDemoVisibility(){
   document.getElementById("demoPick").classList.toggle("hidden", demoRemoved);
-  document.getElementById("demoBanner").classList.toggle("hidden", demoRemoved);
-  const btn = document.getElementById("removeDemoBtn");
-  btn.disabled = demoRemoved;
-  btn.textContent = demoRemoved ? "Dados de demonstração já removidos" : "Remover dados de demonstração";
+  document.getElementById("demoBannerText").classList.toggle("hidden", demoRemoved);
+  // Removidos os fictícios, as explicações sobre eles também somem:
+  // botão de remover, texto dele e a ressalva na exportação.
+  document.getElementById("demoRemoveBox").classList.toggle("hidden", demoRemoved);
+  document.getElementById("demoExportNote").classList.toggle("hidden", demoRemoved);
 }
 function removeDemoData(){
   if(demoRemoved) return;
