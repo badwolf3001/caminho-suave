@@ -55,7 +55,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.5</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -219,7 +219,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.5 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -496,6 +496,7 @@ function markDone(gtin){
   const i = queue.findIndex(q => q.gtin === gtin);
   if(i < 0) return;
   lastRemoved = {item: queue[i], index: i};
+  lastClearedCart = null;
   queue.splice(i,1); persist(); render();
   const t = document.getElementById("toast");
   document.getElementById("toastText").textContent = "Devolvido ✓ ";
@@ -503,6 +504,15 @@ function markDone(gtin){
   setTimeout(() => t.style.display = "none", 5000);
 }
 function undo(){
+  if(lastClearedCart){
+    lastClearedCart.itens.forEach(item => {
+      const achou = queue.find(q => q.gtin === item.gtin);
+      if(achou) achou.qty += item.qty; else queue.push(item);
+    });
+    lastClearedCart = null; persist(); render();
+    document.getElementById("toast").style.display = "none";
+    return;
+  }
   if(!lastRemoved) return;
   queue.splice(Math.min(lastRemoved.index, queue.length), 0, lastRemoved.item);
   lastRemoved = null; persist(); render();
@@ -1190,6 +1200,29 @@ function queueItemsForCart(cartIdx){
   const corredores = new Set(carts[cartIdx].corredores);
   return queue.filter(q => locs[q.gtin] && corredores.has(locs[q.gtin].corr));
 }
+// O operador livre pegou o carrinho e confirmou o bilhete: limpa os
+// itens daquele carrinho da fila da triagem para o carrinho vazio que
+// entrou no lugar começar do zero. Com confirmação e desfazer.
+let lastClearedCart = null;
+function clearCart(cartIdx){
+  const itens = queueItemsForCart(cartIdx);
+  if(!itens.length) return;
+  const nome = carts[cartIdx].nome;
+  const unidades = itens.reduce((s,q) => s + q.qty, 0);
+  if(!confirm("Limpar o carrinho " + nome + "? Saem da fila " + itens.length +
+              " produto(s), " + unidades + " unidade(s). " +
+              "Use depois que o operador confirmar que recebeu o bilhete.")) return;
+  const gtins = new Set(itens.map(q => q.gtin));
+  lastClearedCart = {nome, itens: queue.filter(q => gtins.has(q.gtin))};
+  lastRemoved = null;
+  queue = queue.filter(q => !gtins.has(q.gtin));
+  persist(); render();
+  const t = document.getElementById("toast");
+  document.getElementById("toastText").textContent =
+    "Carrinho " + nome + " limpo ✓ ";
+  t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 8000);
+}
 function renderCartsSend(){
   const v = validateCarts(carts);
   document.getElementById("cartsSummary").innerHTML =
@@ -1205,6 +1238,7 @@ function renderCartsSend(){
       <button${dis} onclick="shareCartLink(${i})">🔗 Link</button>
       <button${dis} onclick="showCartQr(${i})">▦ QR Code</button>
       <button${dis} onclick="shareCartFile(${i})">📄 Arquivo</button>
+      <button${dis} onclick="clearCart(${i})">🧹 Limpar</button>
     </div>`;
   }).join("");
 }
