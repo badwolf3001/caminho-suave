@@ -50,12 +50,18 @@
   #qrCanvas{width:100%;max-width:420px;height:auto;display:block;margin:10px auto;background:#fff;border-radius:8px}
   #ticketImport{border:2px solid var(--acc)}
   .linkbox{width:100%;padding:12px;font-size:13px;border-radius:12px;border:1px solid var(--line);background:#0c1014;color:var(--ink);word-break:break-all}
+  .covrow{border-top:1px solid var(--line);padding:10px 0}
+  .covrow b{font-size:16px}
+  .covmod{display:inline-flex;flex-direction:column;align-items:center;min-width:38px;margin:2px;padding:5px 2px;border-radius:9px;border:1px solid var(--line);background:#0c1014;color:#7d8fa1;font-weight:800;font-size:15px}
+  .covmod small{font-size:10px;font-weight:400}
+  .covmod.on{background:#14532d;color:#dcfce7;border-color:#14532d}
+  .covmod.atual{outline:2px solid var(--acc)}
 </style>
 </head>
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.5</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.6</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -147,6 +153,11 @@
       <p class="hint" id="levAddr">Nenhum módulo escolhido ainda.</p>
     </div>
     <div class="box">
+      <b>Mapa do levantamento</b>
+      <p class="hint" id="coverageHint">Onde já foi levantado e onde falta, contando a lista central e o que este aparelho aprendeu. Toque num módulo para levantar nele. Módulo apagado é nada levantado ainda — ou módulo que não existe naquela metade.</p>
+      <div id="coverage"></div>
+    </div>
+    <div class="box">
       <label for="gtinLev">GTIN bipado ou digitado</label>
       <input id="gtinLev" inputmode="numeric" autocomplete="off" placeholder="Bipe ou digite e tecle Enter">
       <button class="act" onclick="addLevFromInput()">Registrar neste módulo</button>
@@ -219,7 +230,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.5 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.6 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -1491,6 +1502,60 @@ function undoLev(){
   levSay("↩ Desfeito: " + g + " saiu do mapa.");
   renderLev();
 }
+// Mapa de cobertura: contagem por corredor/metade/lado/módulo a partir
+// das localizações conhecidas (central + aprendidas + bilhete, sem demo).
+function renderCoverage(){
+  const box = document.getElementById("coverage");
+  if(!box) return;
+  const celulas = {};
+  let total = 0;
+  for(const [gtin, l] of Object.entries(locs)){
+    if(DEMO_GTINS.has(gtin)) continue;
+    const k = l.corr + "|" + l.metade + "|" + l.lado;
+    celulas[k] = celulas[k] || {};
+    celulas[k][l.mod] = (celulas[k][l.mod] || 0) + 1;
+    total++;
+  }
+  let html = "";
+  for(let c = 1; c <= 13; c++){
+    let totalCorr = 0;
+    let corpo = "";
+    for(const metade of ["frente","fundo"]){
+      for(const lado of ["E","D"]){
+        const cel = celulas[c + "|" + metade + "|" + lado] || {};
+        const mods = Object.keys(cel).map(Number);
+        const max = mods.length ? Math.max(...mods) : 0;
+        const soma = Object.values(cel).reduce((s,n) => s+n, 0);
+        totalCorr += soma;
+        let chips = "";
+        for(let m = 1; m <= Math.max(max, 8); m++){
+          const n = cel[m] || 0;
+          const atual = levAddr && levAddr.corr === c && levAddr.metade === metade &&
+                        levAddr.lado === lado && levAddr.mod === m;
+          chips += `<button class="covmod${n ? " on" : ""}${atual ? " atual" : ""}"
+            onclick="pickLevModule(${c},'${metade}','${lado}',${m})"
+            title="Corredor ${c}, ${metade}, ${lado === "E" ? "esquerda" : "direita"}, módulo ${m}: ${n} produto(s)">${m}<small>${n || ""}</small></button>`;
+        }
+        corpo += `<div class="hint" style="margin-top:8px">${metade} · ${lado === "E" ? "esquerda" : "direita"} · ${soma}</div><div>${chips}</div>`;
+      }
+    }
+    html += `<details class="covrow"${totalCorr ? " open" : ""}>
+      <summary><b>Corredor ${c}</b> · ${totalCorr} produto(s)</summary>${corpo}</details>`;
+  }
+  box.innerHTML = html;
+  document.getElementById("coverageHint").textContent =
+    "Onde já foi levantado e onde falta: " + total + " localização(ões) conhecidas " +
+    "(central + este aparelho). Toque num módulo para levantar nele. " +
+    "Módulo apagado é nada levantado ainda — ou módulo que não existe naquela metade.";
+}
+function pickLevModule(corr, metade, lado, mod){
+  document.getElementById("lCorr").value = corr;
+  document.getElementById("lMetade").value = metade;
+  document.getElementById("lLado").value = lado;
+  document.getElementById("lMod").value = mod;
+  startLev();
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
 function renderLev(){
   if(levAddr){
     document.getElementById("lCorr").value = levAddr.corr;
@@ -1520,6 +1585,7 @@ function renderLev(){
     "As localizações levantadas entram na mesma exportação da aba Base (" +
     Object.keys(exportableLocs(localLocs)).length + " aprendida(s) neste aparelho" +
     (levConflicts.length ? ", " + levConflicts.length + " conflito(s) aguardando revisão" : "") + ").";
+  renderCoverage();
 }
 async function toggleCamLev(){
   if(camLevOn){ stopCamLev(); return; }
