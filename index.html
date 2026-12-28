@@ -37,12 +37,25 @@
   .bigcart{font-size:34px;font-weight:950;text-align:center;padding:18px;border-radius:16px;background:var(--acc);color:#1a1400;margin:12px 0;display:none}
   .demo{border:1px dashed var(--acc);color:#ffd97a;border-radius:12px;padding:10px;font-size:14px;line-height:1.4}
   .hidden{display:none!important}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{min-width:44px;padding:10px 0;text-align:center;border-radius:10px;border:1px solid var(--line);background:#0c1014;color:var(--mut);font-size:16px;font-weight:700}
+  .chip.on{background:var(--acc);color:#1a1400;border-color:var(--acc)}
+  .cartcfg{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+  .cartcfg b{font-size:17px}
+  .warn{color:#ffd97a}
+  .cartrow{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .cartrow .who{flex:1 1 130px;font-weight:800}
+  .cartrow button{padding:12px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px;font-weight:700}
+  .cartrow button[disabled]{opacity:.4}
+  #qrCanvas{width:100%;max-width:420px;height:auto;display:block;margin:10px auto;background:#fff;border-radius:8px}
+  #ticketImport{border:2px solid var(--acc)}
+  .linkbox{width:100%;padding:12px;font-size:13px;border-radius:12px;border:1px solid var(--line);background:#0c1014;color:var(--ink);word-break:break-all}
 </style>
 </head>
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v3.1</b> — a listinha de nomes importada fica guardada no aparelho.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -54,6 +67,15 @@
 
 <main>
   <div class="demo" id="demoBanner"><b>Dados de demonstração:</b> os produtos de exemplo são fictícios e estão marcados como “(demo)”, só para sentir o fluxo. Eles <b>nunca</b> entram na exportação de localizações, e dá para removê-los de vez na aba Base.<br><b>Loja:</b> olhando dos caixas para a área fria, o corredor 1 (Bebidas) fica na <b>direita</b> e o 13 na <b>esquerda</b>. Módulos contam dos caixas para a área fria e recomeçam depois do transversal.</div>
+
+  <div class="box hidden" id="ticketImport">
+    <b id="ticketImportTitle">Lista de carrinho recebida</b>
+    <p class="hint" id="ticketImportText"></p>
+    <button class="act" onclick="applyTicketImport('substituir')">Substituir a fila atual por esta lista</button>
+    <button class="act ghost" onclick="applyTicketImport('somar')">Somar esta lista à fila atual</button>
+    <button class="act ghost" onclick="cancelTicketImport()">✕ Não importar</button>
+    <p class="hint">Nada muda até você escolher. As localizações do bilhete ficam guardadas separadas neste aparelho: a fila funciona mesmo com a lista central vazia, e elas <b>não</b> entram na sua exportação de localizações aprendidas.</p>
+  </div>
 
   <section id="pane-scan">
     <div class="box">
@@ -86,6 +108,22 @@
       <button class="act ghost" onclick="cancelUnknown(true)">↻ Reler código</button>
       <button class="act ghost" onclick="cancelUnknown(false)">✕ Cancelar e fechar a câmera</button>
       <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
+    </div>
+
+    <div class="box">
+      <b>Carrinhos de hoje e envio da lista</b>
+      <p class="hint" id="cartsSummary"></p>
+      <div id="cartsSend"></div>
+      <p class="hint">Enviar passa a lista daquele carrinho (GTIN, quantidade e localização; sem nome — a listinha do outro aparelho resolve) para o operador da devolução: por <b>link</b> no WhatsApp, por <b>QR Code</b> na tela para ele apontar a câmera, ou por <b>arquivo</b>. Quem recebe confirma antes de importar. A configuração dos carrinhos fica na aba Base.</p>
+      <div id="qrBox" class="hidden">
+        <canvas id="qrCanvas" width="420" height="420"></canvas>
+        <p class="hint" id="qrCaption" style="text-align:center"></p>
+        <button class="act ghost" onclick="hideQr()">Fechar o QR Code</button>
+      </div>
+      <div id="linkBoxWrap" class="hidden">
+        <label for="linkBox">Link da lista (toque para selecionar e copiar)</label>
+        <input class="linkbox" id="linkBox" readonly onclick="this.select()">
+      </div>
     </div>
 
     <h2 id="queueTitle" style="font-size:19px">Fila</h2>
@@ -160,13 +198,26 @@
       <p class="hint">Remove os produtos fictícios, as localizações deles e os itens de demonstração que estiverem na fila. As localizações reais aprendidas não são tocadas.</p>
     </div>
     <div class="box">
-      <b>Zonas da triagem (demonstração)</b>
-      <p class="hint">Corredores 1–4 → Carrinho A · 5–8 → Carrinho B · 9–13 → Carrinho C. Na versão real, as faixas seriam ajustáveis ao número de operadores do dia.</p>
+      <b>Carrinhos da triagem</b>
+      <p class="hint">Quantos carrinhos terá hoje e quais corredores cada um pega. Mudar a quantidade redistribui os 13 corredores de forma equilibrada; depois ajuste tocando nos números — tocar num corredor o move para aquele carrinho, tocar de novo no carrinho dono o deixa sem carrinho. A configuração fica guardada neste aparelho.</p>
+      <label for="cartQty">Quantidade de carrinhos</label>
+      <select id="cartQty" onchange="changeCartQty(this.value)"></select>
+      <div id="cartConfig"></div>
+      <p class="hint" id="cartConfigWarn"></p>
+      <button class="act ghost" onclick="resetCarts()">Voltar ao padrão (A: 1–4 · B: 5–8 · C: 9–13)</button>
+    </div>
+    <div class="box">
+      <b>Receber lista de carrinho</b>
+      <p class="hint">Se a lista veio como arquivo (em vez de link ou QR Code), importe aqui. O app mostra o resumo e só importa depois da sua confirmação: substituir a fila atual ou somar a ela.</p>
+      <label for="ticketFile">Arquivo da lista do carrinho (.json)</label>
+      <input type="file" id="ticketFile" accept=".json,application/json">
+      <p class="hint" id="ticketLocsStatus"></p>
+      <button class="act ghost" id="clearTicketLocsBtn" onclick="clearTicketLocs()" disabled>Apagar localizações vindas de bilhetes</button>
     </div>
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v3.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -189,6 +240,8 @@ const LS_CENTRAL = "caminho-suave-central";
 const LS_SEM_DEMO = "caminho-suave-sem-demo";
 const LS_CHAVE_EQUIPE = "caminho-suave-chave-equipe";       // arquivo-chave importado
 const LS_REGISTRO_EQUIPE = "caminho-suave-registro-equipe"; // última cópia do registro público
+const LS_CARTS = "caminho-suave-carrinhos";                 // configuração da triagem
+const LS_TICKET_LOCS = "caminho-suave-locs-bilhete";        // localizações vindas de bilhetes
 
 let mode = "tri";
 // Nomes de demonstração vivem separados da listinha real: nunca se misturam
@@ -219,6 +272,9 @@ let camLevOn = false;
 let lastLevCode = "", lastLevAt = 0;
 let lastRemoved = null;
 let camStream = null;
+let carts = normalizeCarts(loadJsonLS(LS_CARTS)) || defaultCarts();
+let ticketLocs = normalizeLocMap(loadJsonLS(LS_TICKET_LOCS));
+let pendingTicket = null;   // bilhete aguardando confirmação de importação
 
 function loadFlag(key){
   try{ return localStorage.getItem(key) === "1"; }catch(e){ return false; }
@@ -263,11 +319,13 @@ function demoLocsSeed(){
   DEMO.forEach(p => { if(p.corr) seed[p.gtin] = {corr:p.corr, metade:p.metade, lado:p.lado, mod:p.mod}; });
   return seed;
 }
-// Precedência: demonstração < central < aprendida no aparelho.
-function mergeLocations(central, local, demo){
-  return Object.assign({}, demo || {}, central || {}, local || {});
+// Precedência: demonstração < central < bilhete de carrinho < aprendida
+// no aparelho. A do bilhete faz a fila funcionar mesmo com a central
+// vazia, mas fica separada: nunca entra na exportação de aprendidas.
+function mergeLocations(central, local, demo, bilhete){
+  return Object.assign({}, demo || {}, central || {}, bilhete || {}, local || {});
 }
-function refreshLocs(){ locs = mergeLocations(centralLocs, localLocs, demoLocsSeed()); }
+function refreshLocs(){ locs = mergeLocations(centralLocs, localLocs, demoLocsSeed(), ticketLocs); }
 // Exportação: só o que foi aprendido no aparelho, e NUNCA item de demonstração.
 function exportableLocs(local){
   const out = {};
@@ -339,9 +397,11 @@ function persist(){
   try{
     localStorage.setItem(LS_LOCS, JSON.stringify(localLocs));
     localStorage.setItem(LS_QUEUE, JSON.stringify(queue));
+    localStorage.setItem(LS_CARTS, JSON.stringify(carts));
+    localStorage.setItem(LS_TICKET_LOCS, JSON.stringify(ticketLocs));
   }catch(e){}
 }
-function cartFor(corr){ return corr <= 4 ? "CARRINHO A" : (corr <= 8 ? "CARRINHO B" : "CARRINHO C"); }
+function cartFor(corr){ return cartLabelForCorr(carts, corr); }
 // profundidade no corredor: frente (módulos crescendo dos caixas) vem antes
 // do fundo (módulos crescendo depois do transversal)
 function depth(l){ return (l.metade === "fundo" ? 1000 : 0) + l.mod; }
@@ -360,6 +420,7 @@ function setMode(m){
   document.getElementById("pane-lev").classList.toggle("hidden", m!=="lev");
   document.getElementById("pane-base").classList.toggle("hidden", m!=="base");
   if(m === "lev") renderLev();
+  if(m === "base") renderCartConfig();
   document.getElementById("queueTitle").textContent =
     m==="tri" ? "Fila da triagem (roteiro completo)" : "Meu roteiro de devolução";
   render();
@@ -388,7 +449,10 @@ function addGtin(gtin, source){
   if(navigator.vibrate) navigator.vibrate(60);
   if(mode === "tri"){
     const bc = document.getElementById("bigcart");
-    bc.textContent = "➜ " + cartFor(locs[gtin].corr);
+    const rotulo = cartFor(locs[gtin].corr);
+    bc.textContent = rotulo === "SEM CARRINHO"
+      ? "⚠ Corredor " + locs[gtin].corr + " sem carrinho (aba Base)"
+      : "➜ " + rotulo;
     bc.style.display = "block";
     setTimeout(() => bc.style.display = "none", 2600);
   }
@@ -454,7 +518,7 @@ function render(){
     return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
       <div class="where">Corredor ${l.corr}, ${l.metade || "frente"}, ${l.lado==='D'?'direita':'esquerda'}, módulo ${l.mod}</div>
       <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
-      <div class="code">${q.gtin} · ${cartFor(l.corr).toLowerCase()}</div>
+      <div class="code">${q.gtin} · ${cartFor(l.corr).toLowerCase()}${ticketLocs[q.gtin] && !localLocs[q.gtin] && sameLoc(ticketLocs[q.gtin], l) ? " · localização do bilhete" : ""}</div>
       ${mode==='dev' ? `<button class="done" onclick="markDone('${q.gtin}')">✓ Devolvido</button>` : ""}
       <div class="mini">
         <button onclick="changeQty('${q.gtin}',1)">+1 igual</button>
@@ -470,6 +534,14 @@ function render(){
     aprendidas + " localização(ões) aprendida(s) neste aparelho (é o que a exportação leva) · " +
     centrais + " na lista central" +
     (demos ? " · " + demos + " de demonstração (fora da exportação)" : "") + ".";
+  renderCartsSend();
+  const nBilhete = Object.keys(ticketLocs).length;
+  document.getElementById("ticketLocsStatus").textContent = nBilhete
+    ? nBilhete + " localização(ões) vieram de bilhetes de carrinho e ficam " +
+      "guardadas separadas: ajudam a fila, mas não entram na exportação " +
+      "de aprendidas nem fingem que foram mapeadas aqui."
+    : "Nenhuma localização de bilhete guardada neste aparelho.";
+  document.getElementById("clearTicketLocsBtn").disabled = !nBilhete;
 }
 function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
@@ -531,6 +603,774 @@ function stopCam(){
   const btn = document.getElementById("camBtn");
   if(btn) btn.textContent = "📷 Escanear com a câmera";
 }
+
+// === V4 PURO INICIO ===
+// Funções puras da v4 (sem DOM): carrinhos configuráveis, bilhete de
+// carrinho (codificação compacta + validação + mesclagem) e codificador
+// QR Code em JS puro. Ficam entre estes marcadores para os testes em
+// Node extraírem exatamente o código que roda no aparelho.
+
+// ---------- Carrinhos configuráveis ----------
+const CART_LETTERS = "ABCDEFGHIJKLM";
+function defaultCarts(){
+  return [
+    {nome:"A", corredores:[1,2,3,4]},
+    {nome:"B", corredores:[5,6,7,8]},
+    {nome:"C", corredores:[9,10,11,12,13]}
+  ];
+}
+// Divisão equilibrada e contígua dos 13 corredores entre n carrinhos:
+// tamanhos diferem no máximo de 1, os primeiros levam o resto.
+function balancedCarts(n){
+  n = Math.max(1, Math.min(13, parseInt(n,10) || 1));
+  const base = Math.floor(13 / n), resto = 13 % n;
+  const carts = [];
+  let corr = 1;
+  for(let i = 0; i < n; i++){
+    const tam = base + (i < resto ? 1 : 0);
+    const corredores = [];
+    for(let j = 0; j < tam; j++) corredores.push(corr++);
+    carts.push({nome: CART_LETTERS[i], corredores});
+  }
+  return carts;
+}
+function normalizeCarts(obj){
+  if(!Array.isArray(obj) || obj.length < 1 || obj.length > 13) return null;
+  const carts = [];
+  for(let i = 0; i < obj.length; i++){
+    const c = obj[i];
+    if(!c || !Array.isArray(c.corredores)) return null;
+    const corredores = [...new Set(c.corredores
+      .map(x => parseInt(x,10)).filter(x => x >= 1 && x <= 13))]
+      .sort((a,b) => a-b);
+    carts.push({nome: CART_LETTERS[i], corredores});
+  }
+  return carts;
+}
+// Problemas da configuração, em linguagem de tela: corredor sem carrinho,
+// corredor em dois carrinhos (não acontece pelos chips, mas a validação
+// protege configuração importada/adulterada) e carrinho vazio.
+function validateCarts(carts){
+  const dono = {};
+  const duplicados = [];
+  carts.forEach((c,i) => c.corredores.forEach(corr => {
+    if(dono[corr] !== undefined && !duplicados.includes(corr)) duplicados.push(corr);
+    dono[corr] = i;
+  }));
+  const semCarrinho = [];
+  for(let corr = 1; corr <= 13; corr++) if(dono[corr] === undefined) semCarrinho.push(corr);
+  const vazios = carts.filter(c => c.corredores.length === 0).map(c => c.nome);
+  return {semCarrinho, duplicados, vazios,
+          ok: semCarrinho.length === 0 && duplicados.length === 0};
+}
+function cartIndexForCorr(carts, corr){
+  for(let i = 0; i < carts.length; i++)
+    if(carts[i].corredores.includes(corr)) return i;
+  return -1;
+}
+function cartLabelForCorr(carts, corr){
+  const i = cartIndexForCorr(carts, corr);
+  return i < 0 ? "SEM CARRINHO" : "CARRINHO " + carts[i].nome;
+}
+function cartCorridorsText(c){
+  return c.corredores.length ? c.corredores.join(", ") : "nenhum corredor";
+}
+
+// ---------- Bilhete de carrinho ----------
+// Conteúdo (decisão do Roni, 28/12/2026): GTIN + quantidade + localização,
+// SEM nome — a listinha do aparelho receptor resolve. No link/QR vai uma
+// forma binária compacta em base64url no fragmento da URL; no arquivo vai
+// JSON legível com o mesmo conteúdo. Formato binário v1:
+//   [versão=1][letra do carrinho ASCII][geradoEm: uint32 BE, segundos]
+//   [nº itens: varint]
+//   por item: [tam. GTIN][GTIN em BCD][quantidade: varint]
+//             [localização: 2 bytes = corredor 4b | metade 1b | lado 1b |
+//              módulo 10b]
+//   [CRC-16/CCITT dos bytes anteriores: 2 bytes BE]
+// metade: 0=frente, 1=fundo. lado: 0=esquerda, 1=direita.
+const TICKET_VERSION = 1;
+const TICKET_MAX_ITEMS = 500;
+
+function crc16(bytes){
+  let crc = 0xFFFF;
+  for(const b of bytes){
+    crc ^= b << 8;
+    for(let i = 0; i < 8; i++)
+      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+function bytesToB64Url(bytes){
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function b64UrlToBytes(s){
+  if(!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error("código do bilhete com caracteres inválidos");
+  let b64 = s.replace(/-/g,"+").replace(/_/g,"/");
+  while(b64.length % 4) b64 += "=";
+  let bin;
+  try{ bin = atob(b64); }catch(e){ throw new Error("código do bilhete ilegível"); }
+  const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+// Valida e normaliza um bilhete (vindo do link ou do arquivo). Qualquer
+// lixo rejeita o bilhete inteiro com motivo claro — nunca importa metade.
+function normalizeTicket(obj){
+  if(!obj || typeof obj !== "object") throw new Error("bilhete vazio ou ilegível");
+  if(obj.versao !== TICKET_VERSION)
+    throw new Error("versão de bilhete desconhecida (" + obj.versao + ")");
+  const carrinho = String(obj.carrinho || "").trim().slice(0,20);
+  if(!carrinho) throw new Error("bilhete sem identificação do carrinho");
+  const geradoEm = obj.geradoEm ? new Date(obj.geradoEm) : null;
+  if(!geradoEm || isNaN(geradoEm)) throw new Error("bilhete sem data de geração válida");
+  if(!Array.isArray(obj.itens) || obj.itens.length === 0)
+    throw new Error("bilhete sem itens");
+  if(obj.itens.length > TICKET_MAX_ITEMS)
+    throw new Error("bilhete grande demais (" + obj.itens.length + " itens)");
+  const porGtin = new Map();
+  for(const it of obj.itens){
+    const gtin = String((it && it.gtin) || "").replace(/\D/g,"");
+    if(gtin.length < 4 || gtin.length > 14)
+      throw new Error("item com código inválido no bilhete: " + ((it && it.gtin) || "?"));
+    if(!gtinCheckOk(gtin))
+      throw new Error("item com dígito verificador errado no bilhete: " + gtin);
+    const qty = parseInt(it.qty,10);
+    if(!(qty >= 1 && qty <= 999))
+      throw new Error("quantidade inválida no bilhete para " + gtin);
+    const loc = normalizeLoc(it);
+    if(!loc) throw new Error("localização inválida no bilhete para " + gtin);
+    if(porGtin.has(gtin)){
+      const ant = porGtin.get(gtin);
+      if(!sameLoc(ant, loc))
+        throw new Error("mesmo produto com duas localizações no bilhete: " + gtin);
+      ant.qty = Math.min(999, ant.qty + qty);
+    }else{
+      porGtin.set(gtin, {gtin, qty, corr:loc.corr, metade:loc.metade,
+                         lado:loc.lado, mod:loc.mod});
+    }
+  }
+  return {versao: TICKET_VERSION, carrinho,
+          geradoEm: geradoEm.toISOString(), itens: [...porGtin.values()]};
+}
+function encodeTicketBinary(ticket){
+  const t = normalizeTicket(ticket);
+  const bytes = [TICKET_VERSION, t.carrinho.charCodeAt(0) & 0x7F];
+  const seg = Math.floor(Date.parse(t.geradoEm) / 1000);
+  bytes.push((seg >>> 24) & 255, (seg >>> 16) & 255, (seg >>> 8) & 255, seg & 255);
+  const pushVarint = n => {
+    do{ let b = n & 0x7F; n >>>= 7; if(n) b |= 0x80; bytes.push(b); }while(n);
+  };
+  pushVarint(t.itens.length);
+  for(const it of t.itens){
+    bytes.push(it.gtin.length);
+    for(let i = 0; i < it.gtin.length; i += 2){
+      const hi = it.gtin.charCodeAt(i) - 48;
+      const lo = i + 1 < it.gtin.length ? it.gtin.charCodeAt(i+1) - 48 : 0xF;
+      bytes.push((hi << 4) | lo);
+    }
+    pushVarint(it.qty);
+    const loc = (it.corr << 12) | ((it.metade === "fundo" ? 1 : 0) << 11) |
+                ((it.lado === "D" ? 1 : 0) << 10) | Math.min(1023, it.mod);
+    bytes.push((loc >> 8) & 255, loc & 255);
+  }
+  const crc = crc16(bytes);
+  bytes.push((crc >> 8) & 255, crc & 255);
+  return bytesToB64Url(bytes);
+}
+function decodeTicketBinary(code){
+  const bytes = b64UrlToBytes(String(code || "").trim());
+  if(bytes.length < 10) throw new Error("bilhete curto demais");
+  const crcLido = (bytes[bytes.length-2] << 8) | bytes[bytes.length-1];
+  if(crc16(bytes.slice(0, bytes.length-2)) !== crcLido)
+    throw new Error("bilhete corrompido (conferência não bate) — peça para enviar de novo");
+  let p = 0;
+  const versao = bytes[p++];
+  if(versao !== TICKET_VERSION)
+    throw new Error("versão de bilhete desconhecida (" + versao + ")");
+  const carrinho = String.fromCharCode(bytes[p++]);
+  const seg = ((bytes[p] << 24) | (bytes[p+1] << 16) | (bytes[p+2] << 8) | bytes[p+3]) >>> 0;
+  p += 4;
+  const readVarint = () => {
+    let n = 0, shift = 0;
+    while(true){
+      if(p >= bytes.length - 2) throw new Error("bilhete truncado");
+      const b = bytes[p++];
+      n |= (b & 0x7F) << shift;
+      if(!(b & 0x80)) return n;
+      shift += 7;
+      if(shift > 28) throw new Error("número inválido no bilhete");
+    }
+  };
+  const nItens = readVarint();
+  const itens = [];
+  for(let k = 0; k < nItens; k++){
+    if(p >= bytes.length - 2) throw new Error("bilhete truncado");
+    const tam = bytes[p++];
+    if(tam < 4 || tam > 14) throw new Error("código de produto inválido no bilhete");
+    let gtin = "";
+    for(let i = 0; i < tam; i += 2){
+      if(p >= bytes.length - 2) throw new Error("bilhete truncado");
+      const b = bytes[p++];
+      gtin += String(b >> 4);
+      if(i + 1 < tam) gtin += String(b & 0xF);
+    }
+    const qty = readVarint();
+    if(p + 1 >= bytes.length - 1) throw new Error("bilhete truncado");
+    const loc = (bytes[p] << 8) | bytes[p+1]; p += 2;
+    itens.push({gtin, qty, corr: loc >> 12,
+                metade: (loc >> 11) & 1 ? "fundo" : "frente",
+                lado: (loc >> 10) & 1 ? "D" : "E", mod: loc & 1023});
+  }
+  if(p !== bytes.length - 2) throw new Error("bilhete com sobra de dados — não confio");
+  return normalizeTicket({versao, carrinho,
+    geradoEm: new Date(seg * 1000).toISOString(), itens});
+}
+// Mescla o bilhete na fila e nas localizações de bilhete, sem tocar nas
+// localizações aprendidas do receptor. modo: "substituir" | "somar".
+function mergeTicket(queueAtual, ticketLocsAtual, ticket, modo){
+  const t = normalizeTicket(ticket);
+  const ticketLocs = Object.assign({}, ticketLocsAtual);
+  t.itens.forEach(it => {
+    ticketLocs[it.gtin] = {corr:it.corr, metade:it.metade, lado:it.lado, mod:it.mod};
+  });
+  let queue;
+  if(modo === "substituir"){
+    queue = t.itens.map(it => ({gtin: it.gtin, qty: it.qty}));
+  }else{
+    queue = (queueAtual || []).map(q => ({gtin: q.gtin, qty: q.qty}));
+    for(const it of t.itens){
+      const achou = queue.find(q => q.gtin === it.gtin);
+      if(achou) achou.qty = Math.min(999, achou.qty + it.qty);
+      else queue.push({gtin: it.gtin, qty: it.qty});
+    }
+  }
+  return {queue, ticketLocs};
+}
+
+// ---------- Codificador QR Code (JS puro, sem biblioteca) ----------
+// Modo byte, correção de erro nível M (~15%), versões 1–40, escolha de
+// máscara pela menor penalidade (regras da ISO/IEC 18004). Escrito para
+// codificar o link do bilhete de carrinho na tela; a validação de verdade
+// é decodificar o QR gerado com um leitor independente (testes em Node +
+// OpenCV) e, no fim, a câmera do aparelho.
+const QR_ECC_PER_BLOCK_M = [-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+const QR_NUM_BLOCKS_M    = [-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,34,35,38,40,43,45,47,49];
+const QR_MAX_VERSION_TELA = 27; // acima disso o QR fica denso demais p/ tela de celular
+
+function qrNumRawDataModules(ver){
+  let result = (16 * ver + 128) * ver + 64;
+  if(ver >= 2){
+    const numAlign = Math.floor(ver / 7) + 2;
+    result -= (25 * numAlign - 10) * numAlign - 55;
+    if(ver >= 7) result -= 36;
+  }
+  return result;
+}
+function qrDataCodewords(ver){
+  return Math.floor(qrNumRawDataModules(ver) / 8) -
+         QR_ECC_PER_BLOCK_M[ver] * QR_NUM_BLOCKS_M[ver];
+}
+function qrCharCountBits(ver){ return ver <= 9 ? 8 : 16; } // modo byte
+function qrCapacityBytes(ver){
+  return Math.floor((qrDataCodewords(ver) * 8 - 4 - qrCharCountBits(ver)) / 8);
+}
+function qrMinVersion(nBytes){
+  for(let v = 1; v <= 40; v++) if(qrCapacityBytes(v) >= nBytes) return v;
+  return 0;
+}
+// Reed-Solomon sobre GF(256) com polinômio primitivo 0x11D.
+const QR_GF_EXP = new Uint8Array(512), QR_GF_LOG = new Uint8Array(256);
+(function(){
+  let x = 1;
+  for(let i = 0; i < 255; i++){
+    QR_GF_EXP[i] = x; QR_GF_LOG[x] = i;
+    x <<= 1; if(x & 0x100) x ^= 0x11D;
+  }
+  for(let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+function qrGfMul(a, b){
+  return (a === 0 || b === 0) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+}
+function qrRsDivisor(deg){
+  const result = new Array(deg).fill(0);
+  result[deg - 1] = 1;
+  let root = 1;
+  for(let i = 0; i < deg; i++){
+    for(let j = 0; j < result.length; j++){
+      result[j] = qrGfMul(result[j], root);
+      if(j + 1 < result.length) result[j] ^= result[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return result;
+}
+function qrRsRemainder(data, divisor){
+  const result = new Array(divisor.length).fill(0);
+  for(const b of data){
+    const factor = b ^ result.shift();
+    result.push(0);
+    divisor.forEach((coef, i) => result[i] ^= qrGfMul(coef, factor));
+  }
+  return result;
+}
+function qrDataBitstream(bytes, ver){
+  const bits = [];
+  const push = (val, len) => { for(let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  push(0x4, 4);                              // modo byte
+  push(bytes.length, qrCharCountBits(ver));  // contagem
+  bytes.forEach(b => push(b, 8));
+  const capBits = qrDataCodewords(ver) * 8;
+  push(0, Math.min(4, capBits - bits.length));       // terminador
+  while(bits.length % 8) bits.push(0);               // alinha em byte
+  for(let pad = 0xEC; bits.length < capBits; pad ^= 0xEC ^ 0x11) push(pad, 8);
+  const out = [];
+  for(let i = 0; i < bits.length; i += 8){
+    let b = 0;
+    for(let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+    out.push(b);
+  }
+  return out;
+}
+function qrInterleavedCodewords(dataCw, ver){
+  const numBlocks = QR_NUM_BLOCKS_M[ver];
+  const eccLen = QR_ECC_PER_BLOCK_M[ver];
+  const totalCw = Math.floor(qrNumRawDataModules(ver) / 8);
+  const shortBlockLen = Math.floor(totalCw / numBlocks);
+  const longBlocks = totalCw % numBlocks;
+  const divisor = qrRsDivisor(eccLen);
+  const blocks = [];
+  let k = 0;
+  for(let i = 0; i < numBlocks; i++){
+    const datLen = shortBlockLen - eccLen + (i >= numBlocks - longBlocks ? 1 : 0);
+    const dat = dataCw.slice(k, k + datLen); k += datLen;
+    blocks.push({dat, ecc: qrRsRemainder(dat, divisor)});
+  }
+  const out = [];
+  const maxDat = Math.max(...blocks.map(b => b.dat.length));
+  for(let i = 0; i < maxDat; i++)
+    blocks.forEach(b => { if(i < b.dat.length) out.push(b.dat[i]); });
+  for(let i = 0; i < eccLen; i++)
+    blocks.forEach(b => out.push(b.ecc[i]));
+  return out;
+}
+function qrAlignmentPositions(ver){
+  if(ver === 1) return [];
+  const num = Math.floor(ver / 7) + 2;
+  const step = ver === 32 ? 26 :
+    Math.ceil((ver * 4 + 4) / (num * 2 - 2)) * 2;
+  const size = ver * 4 + 17;
+  const pos = [6];
+  let p = size - 7;
+  const tail = [];
+  for(let i = 0; i < num - 1; i++){ tail.unshift(p); p -= step; }
+  return pos.concat(tail);
+}
+// Monta a matriz de módulos (true = escuro) já com máscara escolhida.
+function qrEncode(texto){
+  const bytes = [...new TextEncoder().encode(String(texto))];
+  const ver = qrMinVersion(bytes.length);
+  if(!ver) throw new Error("texto grande demais para QR Code (" + bytes.length + " bytes)");
+  const size = ver * 4 + 17;
+  const codewords = qrInterleavedCodewords(qrDataBitstream(bytes, ver), ver);
+  let melhor = null;
+  for(let mask = 0; mask < 8; mask++){
+    const m = qrDrawMatrix(ver, size, codewords, mask);
+    const pen = qrPenalty(m);
+    if(!melhor || pen < melhor.penalty) melhor = {modules: m, mask, penalty: pen};
+  }
+  return {version: ver, size, mask: melhor.mask, modules: melhor.modules,
+          bytes: bytes.length};
+}
+function qrDrawMatrix(ver, size, codewords, mask){
+  const m = Array.from({length:size}, () => new Array(size).fill(null));
+  const set = (x, y, v) => { if(x >= 0 && x < size && y >= 0 && y < size) m[y][x] = v; };
+  // padrões de temporização
+  for(let i = 0; i < size; i++){
+    set(6, i, i % 2 === 0);
+    set(i, 6, i % 2 === 0);
+  }
+  // localizadores + separadores
+  const finder = (cx, cy) => {
+    for(let dy = -4; dy <= 4; dy++) for(let dx = -4; dx <= 4; dx++){
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      set(cx + dx, cy + dy, d !== 2 && d !== 4);
+    }
+  };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  // alinhamento
+  const align = qrAlignmentPositions(ver);
+  for(const cy of align) for(const cx of align){
+    const pertoFinder = (cx === align[0] && cy === align[0]) ||
+      (cx === align[0] && cy === align[align.length-1]) ||
+      (cx === align[align.length-1] && cy === align[0]);
+    if(pertoFinder) continue;
+    for(let dy = -2; dy <= 2; dy++) for(let dx = -2; dx <= 2; dx++)
+      set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }
+  // reserva de formato (preenchida no fim) e módulo escuro
+  for(let i = 0; i < 6; i++){ set(8, i, false); set(i, 8, false); }
+  set(8, 7, false); set(8, 8, false); set(7, 8, false);
+  for(let i = 0; i < 8; i++) set(size - 1 - i, 8, false);
+  for(let i = 0; i < 7; i++) set(8, size - 1 - i, false);
+  set(8, size - 8, true); // módulo escuro
+  // informação de versão (versão >= 7)
+  if(ver >= 7){
+    let rem = ver;
+    for(let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+    const bits = (ver << 12) | rem;
+    for(let i = 0; i < 18; i++){
+      const v = ((bits >>> i) & 1) !== 0;
+      set(size - 11 + (i % 3), Math.floor(i / 3), v);
+      set(Math.floor(i / 3), size - 11 + (i % 3), v);
+    }
+  }
+  // dados em zigue-zague, subindo em pares de colunas, pulando a coluna 6
+  let bitIdx = 0;
+  const totalBits = codewords.length * 8;
+  for(let right = size - 1; right >= 1; right -= 2){
+    if(right === 6) right = 5;
+    for(let vert = 0; vert < size; vert++){
+      for(let j = 0; j < 2; j++){
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? size - 1 - vert : vert;
+        if(m[y][x] === null){
+          let v = false;
+          if(bitIdx < totalBits)
+            v = ((codewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) !== 0;
+          if(qrMaskBit(mask, x, y)) v = !v;
+          m[y][x] = v;
+          bitIdx++;
+        }
+      }
+    }
+  }
+  // informação de formato: nível M (bits 00) + máscara, BCH + máscara fixa
+  const fmtData = mask; // (nível M = 0) << 3 | máscara
+  let rem = fmtData;
+  for(let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+  const fmt = ((fmtData << 10) | rem) ^ 0x5412;
+  const fb = i => ((fmt >>> i) & 1) !== 0;
+  for(let i = 0; i <= 5; i++) set(8, i, fb(i));
+  set(8, 7, fb(6)); set(8, 8, fb(7)); set(7, 8, fb(8));
+  for(let i = 9; i < 15; i++) set(14 - i, 8, fb(i));
+  for(let i = 0; i < 8; i++) set(size - 1 - i, 8, fb(i));
+  for(let i = 8; i < 15; i++) set(8, size - 15 + i, fb(i));
+  set(8, size - 8, true);
+  return m;
+}
+function qrMaskBit(mask, x, y){
+  switch(mask){
+    case 0: return (x + y) % 2 === 0;
+    case 1: return y % 2 === 0;
+    case 2: return x % 3 === 0;
+    case 3: return (x + y) % 3 === 0;
+    case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+    case 5: return (x * y) % 2 + (x * y) % 3 === 0;
+    case 6: return ((x * y) % 2 + (x * y) % 3) % 2 === 0;
+    case 7: return ((x + y) % 2 + (x * y) % 3) % 2 === 0;
+  }
+  return false;
+}
+// Penalidades da ISO/IEC 18004 para escolher a máscara.
+function qrPenalty(m){
+  const size = m.length;
+  let pen = 0;
+  const runHistory = new Array(7).fill(0);
+  const linha = get => {
+    let cor = false, run = 0;
+    runHistory.fill(0);
+    for(let i = 0; i < size; i++){
+      if(get(i) === cor){
+        run++;
+        if(run === 5) pen += 3;
+        else if(run > 5) pen++;
+      }else{
+        qrPenaltyAddHistory(run, runHistory, size);
+        if(!cor) pen += qrPenaltyCountPatterns(runHistory) * 40;
+        cor = get(i); run = 1;
+      }
+    }
+    pen += qrPenaltyTerminate(run, cor, runHistory, size) * 40;
+  };
+  for(let y = 0; y < size; y++) linha(x => m[y][x]);
+  for(let x = 0; x < size; x++) linha(y => m[y][x]);
+  for(let y = 0; y < size - 1; y++) for(let x = 0; x < size - 1; x++)
+    if(m[y][x] === m[y][x+1] && m[y][x] === m[y+1][x] && m[y][x] === m[y+1][x+1])
+      pen += 3;
+  let escuros = 0;
+  m.forEach(row => row.forEach(v => { if(v) escuros++; }));
+  const total = size * size;
+  const k = Math.ceil(Math.abs(escuros * 20 - total * 10) / total) - 1;
+  pen += k * 10;
+  return pen;
+}
+function qrPenaltyAddHistory(run, hist, size){
+  if(hist[0] === 0) run += size; // borda clara inicial conta como zona de silêncio
+  hist.pop(); hist.unshift(run);
+}
+function qrPenaltyCountPatterns(hist){
+  const n = hist[1];
+  const core = n > 0 && hist[2] === n && hist[3] === n * 3 && hist[4] === n && hist[5] === n;
+  return (core && hist[0] >= n * 4 && hist[6] >= n ? 1 : 0) +
+         (core && hist[6] >= n * 4 && hist[0] >= n ? 1 : 0);
+}
+function qrPenaltyTerminate(run, cor, hist, size){
+  if(cor){ qrPenaltyAddHistory(run, hist, size); run = 0; }
+  run += size;
+  qrPenaltyAddHistory(run, hist, size);
+  return qrPenaltyCountPatterns(hist);
+}
+// === V4 PURO FIM ===
+
+// ---------- Carrinhos configuráveis + bilhete (tela) ----------
+function renderCartConfig(){
+  const sel = document.getElementById("cartQty");
+  if(!sel.options.length){
+    for(let n = 1; n <= 13; n++){
+      const op = document.createElement("option");
+      op.value = n; op.textContent = n + (n === 1 ? " carrinho" : " carrinhos");
+      sel.appendChild(op);
+    }
+  }
+  sel.value = carts.length;
+  document.getElementById("cartConfig").innerHTML = carts.map((c,i) =>
+    `<div class="cartcfg"><b>Carrinho ${c.nome}</b> — corredores: ${cartCorridorsText(c)}
+       <div class="chips">${Array.from({length:13}, (_,k) => k+1).map(corr =>
+         `<button class="chip${c.corredores.includes(corr) ? " on" : ""}"
+            onclick="toggleCartCorridor(${i},${corr})"
+            aria-pressed="${c.corredores.includes(corr)}">${corr}</button>`).join("")}
+       </div></div>`).join("");
+  const v = validateCarts(carts);
+  const avisos = [];
+  if(v.semCarrinho.length)
+    avisos.push("⚠ Corredor(es) sem carrinho: " + v.semCarrinho.join(", ") +
+      " — item daí aparece como SEM CARRINHO na triagem.");
+  if(v.duplicados.length)
+    avisos.push("⚠ Corredor(es) em dois carrinhos: " + v.duplicados.join(", ") + ".");
+  if(v.vazios.length)
+    avisos.push("Carrinho(s) sem nenhum corredor: " + v.vazios.join(", ") + ".");
+  const warn = document.getElementById("cartConfigWarn");
+  warn.textContent = avisos.length ? avisos.join(" ")
+    : "✓ Todos os 13 corredores têm carrinho, sem repetição.";
+  warn.className = "hint" + (v.ok ? "" : " warn");
+}
+function changeCartQty(n){
+  carts = balancedCarts(parseInt(n,10));
+  persist(); renderCartConfig(); render();
+}
+function toggleCartCorridor(cartIdx, corr){
+  const jaEra = carts[cartIdx].corredores.includes(corr);
+  carts.forEach(c => c.corredores = c.corredores.filter(x => x !== corr));
+  if(!jaEra){
+    carts[cartIdx].corredores.push(corr);
+    carts[cartIdx].corredores.sort((a,b) => a-b);
+  }
+  persist(); renderCartConfig(); render();
+}
+function resetCarts(){
+  carts = defaultCarts();
+  persist(); renderCartConfig(); render();
+}
+function queueItemsForCart(cartIdx){
+  const corredores = new Set(carts[cartIdx].corredores);
+  return queue.filter(q => locs[q.gtin] && corredores.has(locs[q.gtin].corr));
+}
+function renderCartsSend(){
+  const v = validateCarts(carts);
+  document.getElementById("cartsSummary").innerHTML =
+    carts.map(c => "<b>" + c.nome + "</b>: " + cartCorridorsText(c)).join(" · ") +
+    (v.semCarrinho.length
+      ? "<br><span class=\"warn\">⚠ Sem carrinho: corredor(es) " +
+        v.semCarrinho.join(", ") + " (ajuste na aba Base).</span>" : "");
+  document.getElementById("cartsSend").innerHTML = carts.map((c,i) => {
+    const n = queueItemsForCart(i).filter(q => !DEMO_GTINS.has(q.gtin)).length;
+    const dis = n ? "" : " disabled";
+    return `<div class="cartrow">
+      <span class="who">Carrinho ${c.nome} <span class="qty">${n}</span></span>
+      <button${dis} onclick="shareCartLink(${i})">🔗 Link</button>
+      <button${dis} onclick="showCartQr(${i})">▦ QR Code</button>
+      <button${dis} onclick="shareCartFile(${i})">📄 Arquivo</button>
+    </div>`;
+  }).join("");
+}
+// Monta o bilhete de um carrinho a partir da fila atual. Item de
+// demonstração nunca entra; item sem localização não está na fila.
+function buildCartTicket(cartIdx){
+  const itens = queueItemsForCart(cartIdx)
+    .filter(q => !DEMO_GTINS.has(q.gtin))
+    .map(q => {
+      const l = locs[q.gtin];
+      return {gtin: q.gtin, qty: q.qty, corr: l.corr, metade: l.metade,
+              lado: l.lado, mod: l.mod};
+    });
+  if(!itens.length) return null;
+  return normalizeTicket({versao: TICKET_VERSION,
+    carrinho: carts[cartIdx].nome,
+    geradoEm: new Date().toISOString(), itens});
+}
+function cartTicketLink(ticket){
+  const base = location.href.split("#")[0];
+  return base + "#carrinho=" + encodeTicketBinary(ticket);
+}
+async function shareCartLink(cartIdx){
+  const ticket = buildCartTicket(cartIdx);
+  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  const link = cartTicketLink(ticket);
+  const texto = "Caminho Suave — lista do carrinho " + ticket.carrinho +
+    " (" + ticket.itens.length + " itens). Toque para importar:";
+  if(navigator.share){
+    try{ await navigator.share({title:"Caminho Suave — carrinho " + ticket.carrinho,
+      text: texto, url: link}); return; }
+    catch(e){ if(e.name === "AbortError") return; }
+  }
+  try{
+    await navigator.clipboard.writeText(link);
+    alert("Link da lista do carrinho " + ticket.carrinho +
+          " copiado — cole no WhatsApp de quem for devolver.");
+    return;
+  }catch(e){ /* sem clipboard: mostra o link para copiar na mão */ }
+  const wrap = document.getElementById("linkBoxWrap");
+  wrap.classList.remove("hidden");
+  const box = document.getElementById("linkBox");
+  box.value = link; box.focus(); box.select();
+}
+function showCartQr(cartIdx){
+  const ticket = buildCartTicket(cartIdx);
+  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  const link = cartTicketLink(ticket);
+  let qr;
+  try{ qr = qrEncode(link); }
+  catch(e){
+    alert("A lista do carrinho " + ticket.carrinho + " é grande demais para " +
+          "QR Code. Envie pelo link ou pelo arquivo.");
+    return;
+  }
+  const box = document.getElementById("qrBox");
+  const cap = document.getElementById("qrCaption");
+  if(qr.version > QR_MAX_VERSION_TELA){
+    box.classList.add("hidden");
+    alert("A lista do carrinho " + ticket.carrinho + " tem " + ticket.itens.length +
+      " itens e o QR Code ficaria denso demais para ler da tela (versão " +
+      qr.version + "). Envie pelo link ou pelo arquivo — ou divida o carrinho.");
+    return;
+  }
+  const canvas = document.getElementById("qrCanvas");
+  const quiet = 4, total = qr.size + quiet * 2;
+  const escala = Math.max(2, Math.floor(840 / total));
+  canvas.width = canvas.height = total * escala;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000000";
+  qr.modules.forEach((row, y) => row.forEach((dark, x) => {
+    if(dark) ctx.fillRect((x + quiet) * escala, (y + quiet) * escala, escala, escala);
+  }));
+  cap.textContent = "Carrinho " + ticket.carrinho + " · " + ticket.itens.length +
+    " itens · QR versão " + qr.version + " (" + qr.size + "×" + qr.size +
+    " módulos). O operador aponta a câmera do celular dele para cá" +
+    (qr.version >= 23 ? " — QR denso: aproxime devagar e aumente o brilho da tela." : ".");
+  box.classList.remove("hidden");
+  box.scrollIntoView({behavior:"smooth", block:"center"});
+}
+function hideQr(){ document.getElementById("qrBox").classList.add("hidden"); }
+function cartTicketFile(ticket){
+  const nome = "carrinho-" + ticket.carrinho.toLowerCase() + "-caminho-suave-" +
+    exportFileName().slice(-15);
+  return new File([JSON.stringify(
+    {formato:"caminho-suave-carrinho", versao: ticket.versao,
+     carrinho: ticket.carrinho, geradoEm: ticket.geradoEm,
+     itens: ticket.itens}, null, 2)],
+    nome, {type:"application/json"});
+}
+async function shareCartFile(cartIdx){
+  const ticket = buildCartTicket(cartIdx);
+  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  const file = cartTicketFile(ticket);
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{
+      await navigator.share({files:[file],
+        title:"Caminho Suave — lista do carrinho " + ticket.carrinho,
+        text:"Lista do carrinho " + ticket.carrinho + " (" + ticket.itens.length +
+          " itens). Importe na aba Base do Caminho Suave."});
+      return;
+    }catch(e){ if(e.name === "AbortError") return; }
+  }
+  exportLocs(file); // reserva: download do MESMO arquivo
+}
+// Importação: sempre com confirmação, nunca apaga a fila em silêncio.
+function showTicketImport(ticket, origem){
+  pendingTicket = ticket;
+  const totalUn = ticket.itens.reduce((s,it) => s + it.qty, 0);
+  document.getElementById("ticketImportTitle").textContent =
+    "Lista do carrinho " + ticket.carrinho + " recebida";
+  document.getElementById("ticketImportText").textContent =
+    ticket.itens.length + " produto(s), " + totalUn + " unidade(s), gerada em " +
+    fmtDataHora(ticket.geradoEm) + (origem ? " (" + origem + ")" : "") +
+    ". Sua fila atual tem " + queue.length + " produto(s). " +
+    "Substituir troca a fila por esta lista; somar junta as duas " +
+    "(quantidade soma no mesmo produto).";
+  const box = document.getElementById("ticketImport");
+  box.classList.remove("hidden");
+  box.scrollIntoView({behavior:"smooth", block:"center"});
+}
+function applyTicketImport(modo){
+  if(!pendingTicket) return;
+  const resultado = mergeTicket(queue, ticketLocs, pendingTicket, modo);
+  queue = resultado.queue;
+  ticketLocs = resultado.ticketLocs;
+  const carrinho = pendingTicket.carrinho;
+  pendingTicket = null;
+  document.getElementById("ticketImport").classList.add("hidden");
+  limparHashBilhete();
+  refreshLocs(); persist();
+  setMode("dev");
+  document.getElementById("camhint").textContent =
+    "Lista do carrinho " + carrinho + " importada (" +
+    (modo === "substituir" ? "fila substituída" : "somada à fila") + ").";
+}
+function cancelTicketImport(){
+  pendingTicket = null;
+  document.getElementById("ticketImport").classList.add("hidden");
+  limparHashBilhete();
+}
+function limparHashBilhete(){
+  if(location.hash.startsWith("#carrinho=")){
+    try{ history.replaceState(null, "", location.pathname + location.search); }
+    catch(e){ location.hash = ""; }
+  }
+}
+function checkHashTicket(){
+  const m = location.hash.match(/^#carrinho=([A-Za-z0-9_-]+)$/);
+  if(!m) return;
+  try{
+    showTicketImport(decodeTicketBinary(m[1]), "pelo link/QR Code");
+  }catch(e){
+    limparHashBilhete();
+    alert("Não consegui importar a lista desse link: " + e.message);
+  }
+}
+function clearTicketLocs(){
+  if(!Object.keys(ticketLocs).length) return;
+  if(!confirm("Apagar as localizações vindas de bilhetes de carrinho? " +
+              "A fila e as localizações aprendidas ficam.")) return;
+  ticketLocs = {};
+  refreshLocs(); persist(); render();
+}
+document.getElementById("ticketFile").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  try{
+    const obj = JSON.parse(await f.text());
+    if(obj.formato !== "caminho-suave-carrinho")
+      throw new Error("esse arquivo não é uma lista de carrinho do Caminho Suave");
+    showTicketImport(normalizeTicket(obj), "arquivo " + f.name);
+  }catch(e){
+    alert("Não consegui importar esse arquivo: " + e.message);
+  }
+  ev.target.value = "";
+});
+window.addEventListener("hashchange", checkHashTicket);
 
 // ---------- Modo levantamento ----------
 function startLev(){
@@ -1161,8 +2001,10 @@ refreshLocs();
 applyDemoVisibility();
 render();
 renderLev();
+renderCartConfig();
 fetchCentral();
 iniciarListinha();
+checkHashTicket();
 
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
   navigator.serviceWorker.register("service-worker.js").catch(() => {});

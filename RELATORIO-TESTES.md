@@ -125,3 +125,40 @@ e o app abre já nomeando, inclusive offline, sem reimportar a cada sessão
   lista no repositório público, não contra a própria equipe.
 - Câmera/leitura, instalação do PWA e compartilhar do Android continuam
   como na v2 (já testados em parte pelo mantenedor).
+
+## V4: carrinhos configuráveis e bilhete de carrinho (preparada local, 28/12/2026)
+
+- **Carrinhos**: quantidade 1–13 com redistribuição equilibrada e ajuste
+  por chips de corredor (tocar move o corredor; tocar no dono deixa sem
+  carrinho). Validação avisa corredor sem carrinho/duplicado e carrinho
+  vazio; triagem mostra `SEM CARRINHO` em vez de chutar. Configuração
+  guardada no aparelho; sem configuração, padrão A: 1–4 · B: 5–8 · C: 9–13.
+- **Bilhete**: GTIN + quantidade + localização, sem nome. Link/QR levam
+  forma binária compacta em base64url no fragmento `#carrinho=` (versão,
+  letra do carrinho, data/hora, itens, CRC-16); arquivo leva o mesmo
+  conteúdo em JSON legível. Importação sempre com confirmação
+  (substituir/somar), rejeita lixo/versão desconhecida/CRC errado sem
+  importar metade. Localizações do bilhete ficam separadas das
+  aprendidas e fora da exportação.
+- **Tamanhos medidos** (link completo, QR nível M): 10 itens → link de
+  213 caracteres, QR versão 10 (57 módulos); 30 itens → 506 caracteres,
+  versão 18 (89 módulos); 60 itens → 946 caracteres, versão 25
+  (117 módulos). Acima da versão 27 o app não mostra QR (denso demais
+  para a tela) e orienta link/arquivo.
+- **QR Code**: codificador próprio em JS puro (modo byte, correção M,
+  versões 1–40, máscara por penalidade ISO). Validado decodificando com
+  leitor independente (OpenCV) os QRs de 1/10/30/60/100 itens em escala
+  generosa — todos lidos e conferindo com o link. Em simulação apertada
+  (3 px por módulo) o leitor de teste falhou nos 60 itens; por isso QR
+  denso (versão ≥ 23) avisa na tela para aproximar devagar e subir o
+  brilho, e link/arquivo são a reserva.
+- **Testes**: 35 verificações de lógica em Node extraindo o bloco puro do
+  `index.html` (carrinhos/validação, bilhete ida e volta, rejeições,
+  substituir/somar, capacidades QR) + 19 de DOM com jsdom carregando o
+  app real (configurar, enviar link/QR/arquivo, importar somando e
+  substituindo, demo fora do bilhete, persistência da configuração) +
+  sintaxe JS/service worker + smoke test HTTP da pasta (200 nas rotas).
+- **Só o aparelho confirma**: ler o QR da tela de um celular com a câmera
+  de outro (principalmente carrinho grande), compartilhar link/arquivo
+  pelo WhatsApp de verdade, abrir o link com o app instalado e a
+  atualização v3.1 → v4 pelo Pages sem perder fila/listinha/configuração.

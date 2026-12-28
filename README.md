@@ -6,7 +6,18 @@ numa fila que já indica o destino — **corredor, metade, lado e módulo** —
 com botão **“Devolvido”** para tirar da lista.
 
 - **Triagem**: ao separar os carrinhos, o app mostra em letras grandes para
-  qual carrinho o item vai (faixas de corredores).
+  qual carrinho o item vai. Os carrinhos são **configuráveis** na aba Base
+  (quantidade de hoje e corredores de cada um, tocando nos números 1–13;
+  mudar a quantidade redistribui de forma equilibrada). Sem configuração,
+  vale o padrão A: 1–4 · B: 5–8 · C: 9–13.
+- **Enviar a lista do carrinho**: quem fez a triagem passa a lista de um
+  carrinho para o operador da devolução por **link** (WhatsApp; a lista vai
+  codificada no fragmento da URL, sem passar por servidor), por **QR Code**
+  gerado na tela (codificador próprio, sem biblioteca) ou por **arquivo**
+  JSON. O bilhete leva GTIN, quantidade e localização — sem nome, que a
+  listinha do aparelho receptor resolve. Quem recebe confirma antes de
+  importar (substituir a fila ou somar a ela); as localizações do bilhete
+  ficam guardadas separadas e não entram na exportação de aprendidas.
 - **Levantar**: escolher corredor, metade, lado e módulo uma vez e bipar
   todos os produtos diferentes daquele módulo, montando o mapa de
   localização de propósito (câmera contínua, contador do módulo, conflito
@@ -53,7 +64,7 @@ com botão **“Devolvido”** para tirar da lista.
 | `nomes-ean.enc` | Listinha de nomes **cifrada** (quando publicada pelo mantenedor). Sem a chave da equipe, é só ruído. |
 | `chave-equipe.json` | Registro público da chave da equipe (nome + senha remota + versão). Sem segredo. |
 | `manifest.webmanifest` | Manifesto do PWA instalável (pt-BR). |
-| `service-worker.js` | Cache versionado (`caminho-suave-v3`), network-first com fallback offline. A troca de cache nunca apaga dados do aparelho nem força reload. |
+| `service-worker.js` | Cache versionado (`caminho-suave-v4`), network-first com fallback offline. A troca de cache nunca apaga dados do aparelho nem força reload. |
 | `icons/icon.svg` | Ícone do app (SVG). |
 | `RELATORIO-TESTES.md` | O que foi verificado localmente e o que só o celular/Pages confirma. |
 
