@@ -42,7 +42,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v3</b> — a listinha de nomes importada fica guardada no aparelho.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v3.1</b> — a listinha de nomes importada fica guardada no aparelho.</div>
 </header>
 
 <nav class="tabs">
@@ -60,7 +60,7 @@
       <label for="gtin">GTIN escaneado ou digitado</label>
       <input id="gtin" inputmode="numeric" autocomplete="off" placeholder="Ex.: 7890000000017">
       <button class="act" onclick="addFromInput()">Adicionar à fila</button>
-      <button class="act ghost" onclick="startCam()">📷 Escanear com a câmera</button>
+      <button class="act ghost" id="camBtn" onclick="toggleCam()">📷 Escanear com a câmera</button>
       <video id="cam" playsinline muted></video>
       <p class="hint" id="camhint">A câmera só abre em endereço HTTPS (não em arquivo local). Sem câmera, a digitação testa o resto do fluxo.</p>
       <div id="demoPick">
@@ -83,7 +83,8 @@
         <div><label>Módulo</label><input id="uMod" type="number" min="1" inputmode="numeric"></div>
       </div>
       <button class="act" onclick="saveUnknown()">Salvar localização e pôr na fila</button>
-      <button class="act ghost" onclick="cancelUnknown()">✕ Cancelar / reler código</button>
+      <button class="act ghost" onclick="cancelUnknown(true)">↻ Reler código</button>
+      <button class="act ghost" onclick="cancelUnknown(false)">✕ Cancelar e fechar a câmera</button>
       <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
     </div>
 
@@ -165,7 +166,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v3.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -397,14 +398,20 @@ function addFromInput(){
   addGtin(el.value); el.value = ""; el.focus();
 }
 function addDemo(){ addGtin(document.getElementById("demoSel").value); }
-function cancelUnknown(){
+function cancelUnknown(reler){
   const eraCamera = pendingSource === "camera";
   pendingUnknown = null;
   document.getElementById("unknownBox").classList.add("hidden");
   const el = document.getElementById("gtin");
   el.value = "";
-  document.getElementById("camhint").textContent = "Leitura cancelada — nada foi gravado.";
-  if(eraCamera) startCam(); else el.focus();
+  if(reler && eraCamera){
+    document.getElementById("camhint").textContent = "Leitura cancelada — nada foi gravado. Aponte para o código de novo…";
+    startCam();
+  }else{
+    stopCam();
+    document.getElementById("camhint").textContent = "Leitura cancelada — nada foi gravado e a câmera foi fechada.";
+    el.focus();
+  }
 }
 function saveUnknown(){
   const corr = parseInt(document.getElementById("uCorr").value,10);
@@ -483,6 +490,15 @@ function removeDemoData(){
   refreshLocs(); persist(); applyDemoVisibility(); render();
 }
 
+function toggleCam(){
+  if(camStream){
+    stopCam();
+    document.getElementById("camhint").textContent = "Câmera fechada.";
+    document.getElementById("gtin").focus();
+    return;
+  }
+  startCam();
+}
 async function startCam(){
   const hint = document.getElementById("camhint");
   if(!window.isSecureContext){ hint.textContent = "Câmera bloqueada: esta página não está em HTTPS. É por isso que o app nasce hospedado."; return; }
@@ -491,6 +507,7 @@ async function startCam(){
     camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
     const v = document.getElementById("cam");
     v.srcObject = camStream; v.style.display = "block"; await v.play();
+    document.getElementById("camBtn").textContent = "⏹ Parar a câmera";
     const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
     hint.textContent = "Aponte para o código de barras…";
     const tick = async () => {
@@ -511,6 +528,8 @@ async function startCam(){
 function stopCam(){
   if(camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null; document.getElementById("cam").style.display = "none";
+  const btn = document.getElementById("camBtn");
+  if(btn) btn.textContent = "📷 Escanear com a câmera";
 }
 
 // ---------- Modo levantamento ----------
