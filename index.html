@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.6</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.7</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -90,6 +90,7 @@
       <button class="act" onclick="addFromInput()">Adicionar à fila</button>
       <button class="act ghost" id="camBtn" onclick="toggleCam()">📷 Escanear com a câmera</button>
       <video id="cam" playsinline muted></video>
+      <div id="bigcart" class="bigcart"></div>
       <p class="hint" id="camhint">A câmera só abre em endereço HTTPS (não em arquivo local). Sem câmera, a digitação testa o resto do fluxo.</p>
       <div id="demoPick">
         <label for="demoSel" style="margin-top:12px">Ou toque num produto de demonstração</label>
@@ -97,7 +98,6 @@
         <button class="act ghost" onclick="addDemo()">Adicionar produto de demonstração</button>
       </div>
     </div>
-    <div id="bigcart" class="bigcart"></div>
 
     <div class="box hidden" id="unknownBox">
       <b>Produto sem localização conhecida</b>
@@ -230,7 +230,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.6 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.7 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -463,13 +463,16 @@ function addGtin(gtin, source){
   persist(); render();
   if(navigator.vibrate) navigator.vibrate(60);
   if(mode === "tri"){
+    // Faixa fixa logo abaixo da câmera: fica visível até o próximo bip,
+    // para o operador conferir o carrinho enquanto separa o produto.
     const bc = document.getElementById("bigcart");
     const rotulo = cartFor(locs[gtin].corr);
-    bc.textContent = rotulo === "SEM CARRINHO"
+    const nome = nomeDe(gtin);
+    bc.innerHTML = (rotulo === "SEM CARRINHO"
       ? "⚠ Corredor " + locs[gtin].corr + " sem carrinho (aba Base)"
-      : "➜ " + rotulo;
+      : "➜ " + rotulo) +
+      `<div style="font-size:16px;font-weight:700;margin-top:6px">${escapeHtml(nome || gtin)} · ${locText(locs[gtin])}</div>`;
     bc.style.display = "block";
-    setTimeout(() => bc.style.display = "none", 2600);
   }
 }
 function addFromInput(){
