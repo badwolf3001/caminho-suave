@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.8</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.9</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.8 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.9 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -454,6 +454,23 @@ function addGtin(gtin, source){
     if(navigator.vibrate) navigator.vibrate([80,60,80]);
     return;
   }
+  if(!locs[gtin] && mode === "tri"){
+    // Triagem não para para cadastrar: quem separa provavelmente não sabe
+    // onde fica. Vai para o carrinho de desconhecidos e quem devolve
+    // cadastra a localização no modo devolução.
+    const foundU = queue.find(q => q.gtin === gtin);
+    if(foundU) foundU.qty++; else queue.push({gtin, qty:1});
+    lastBipGtin = gtin;
+    const ubU = document.getElementById("undoBipBtn");
+    if(ubU) ubU.classList.remove("hidden");
+    persist(); render();
+    if(navigator.vibrate) navigator.vibrate([60,40,60]);
+    const bcU = document.getElementById("bigcart");
+    bcU.innerHTML = "❓ CARRINHO DESCONHECIDOS" +
+      `<div style="font-size:16px;font-weight:700;margin-top:6px">${escapeHtml(nomeDe(gtin) || gtin)} · sem localização conhecida</div>`;
+    bcU.style.display = "block";
+    return;
+  }
   if(!locs[gtin]){
     pendingUnknown = gtin;
     pendingSource = source || "manual";
@@ -497,6 +514,16 @@ function undoLastBip(){
   document.getElementById("bigcart").style.display = "none";
   document.getElementById("camhint").textContent = "Último bip desfeito.";
 }
+function registerUnknown(gtin){
+  pendingUnknown = gtin;
+  pendingSource = "manual";
+  document.getElementById("unknownName").textContent =
+    (nomeDe(gtin) || "GTIN fora da listinha") + " · " + gtin;
+  const box = document.getElementById("unknownBox");
+  box.classList.remove("hidden");
+  box.scrollIntoView({behavior:"smooth", block:"center"});
+  document.getElementById("uCorr").focus();
+}
 function addFromInput(){
   const el = document.getElementById("gtin");
   addGtin(el.value); el.value = ""; el.focus();
@@ -526,7 +553,10 @@ function saveUnknown(){
   localLocs[pendingUnknown] = {corr, metade, lado, mod};
   const g = pendingUnknown; pendingUnknown = null;
   document.getElementById("unknownBox").classList.add("hidden");
-  refreshLocs(); persist(); addGtin(g);
+  refreshLocs(); persist();
+  // Item vindo do carrinho de desconhecidos já está na fila: só ganha
+  // endereço e entra no roteiro, sem duplicar quantidade.
+  if(queue.some(q => q.gtin === g)) render(); else addGtin(g);
 }
 function markDone(gtin){
   const i = queue.findIndex(q => q.gtin === gtin);
@@ -562,7 +592,23 @@ function changeQty(gtin, d){
 function render(){
   const box = document.getElementById("queue");
   const items = [...queue].filter(q => locs[q.gtin]).sort(routeSort);
-  document.getElementById("emptyHint").style.display = items.length ? "none" : "block";
+  const desconhecidos = queue.filter(q => !locs[q.gtin]);
+  document.getElementById("emptyHint").style.display = (items.length || desconhecidos.length) ? "none" : "block";
+  const htmlDesconhecidos = desconhecidos.length
+    ? `<div class="item"><div class="where">❓ Carrinho de desconhecidos (${desconhecidos.length})</div>
+       <div class="code">Sem localização conhecida. Na devolução, cadastre onde cada um fica e ele entra no roteiro.</div></div>` +
+      desconhecidos.map(q => `<div class="item">
+        <div class="where">❓ Sem localização</div>
+        <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
+        <div class="code">${q.gtin} · carrinho de desconhecidos</div>
+        ${mode==='dev' ? `<button class="done" onclick="registerUnknown('${q.gtin}')">📍 Cadastrar localização</button>` : ""}
+        <div class="mini">
+          <button onclick="changeQty('${q.gtin}',1)">+1 igual</button>
+          <button onclick="changeQty('${q.gtin}',-1)">−1</button>
+          <button onclick="markDone('${q.gtin}')">Tirar da fila</button>
+        </div>
+      </div>`).join("")
+    : "";
   box.innerHTML = items.map((q,i) => {
     const l = locs[q.gtin];
     return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
@@ -576,7 +622,7 @@ function render(){
         <button onclick="markDone('${q.gtin}')">Tirar da fila</button>
       </div>
     </div>`;
-  }).join("");
+  }).join("") + htmlDesconhecidos;
   const aprendidas = Object.keys(exportableLocs(localLocs)).length;
   const centrais = Object.keys(centralLocs).length;
   const demos = Object.keys(demoLocsSeed()).length;
@@ -690,12 +736,6 @@ async function toggleCamCont(){
           const agora = Date.now();
           if(code && (code !== lastContCode || agora - lastContAt > 4000)){
             lastContCode = code; lastContAt = agora;
-            if(!locs[code] && gtinCheckOk(code)){
-              stopCam();
-              addGtin(code, "camera");
-              hint.textContent = "Produto sem localização: cadastre para continuar bipando.";
-              return;
-            }
             addGtin(code, "camera");
             hint.textContent = "Lido: " + code + " — continue bipando…";
           }
