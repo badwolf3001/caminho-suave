@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.2</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.3</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.2 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -620,9 +620,25 @@ function render(){
         </div>
       </div>`).join("")
     : "";
-  box.innerHTML = items.map((q,i) => {
+  // Agrupa por carrinho, com cabeçalho para todos — desconhecidos inclusive.
+  const grupos = [];
+  items.forEach(q => {
     const l = locs[q.gtin];
-    return `<div class="item ${i===0 && mode==='dev' ? 'next' : ''}">
+    const chave = q.bilhete ? "bilhete:" + q.bilhete : cartFor(l.corr);
+    let g = grupos.find(x => x.chave === chave);
+    if(!g){ g = {chave, itens: []}; grupos.push(g); }
+    g.itens.push(q);
+  });
+  let primeiro = true;
+  box.innerHTML = grupos.map(g => {
+    const titulo = g.chave.startsWith("bilhete:")
+      ? "📩 Bilhete do carrinho " + escapeHtml(g.chave.slice(8))
+      : "🛒 " + g.chave;
+    return `<h3 style="margin:18px 0 8px">${titulo} (${g.itens.length})</h3>` +
+    g.itens.map(q => {
+    const l = locs[q.gtin];
+    const ehPrimeiro = primeiro; primeiro = false;
+    return `<div class="item ${ehPrimeiro && mode==='dev' ? 'next' : ''}">
       <div class="where">Corredor ${l.corr}, ${l.metade || "frente"}, ${l.lado==='D'?'direita':'esquerda'}, módulo ${l.mod}</div>
       <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
       <div class="code">${q.gtin} · ${q.bilhete ? "bilhete do carrinho " + escapeHtml(q.bilhete) : cartFor(l.corr).toLowerCase()}${ticketLocs[q.gtin] && !localLocs[q.gtin] && sameLoc(ticketLocs[q.gtin], l) ? " · localização do bilhete" : ""}</div>
@@ -633,6 +649,7 @@ function render(){
         <button onclick="markDone('${q.gtin}')">Tirar da fila</button>
       </div>
     </div>`;
+    }).join("");
   }).join("") + htmlDesconhecidos;
   const aprendidas = Object.keys(exportableLocs(localLocs)).length;
   const centrais = Object.keys(centralLocs).length;
