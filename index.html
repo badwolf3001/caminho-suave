@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.5</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.5 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -705,7 +705,7 @@ async function startCam(){
     const v = document.getElementById("cam");
     v.srcObject = camStream; v.style.display = "block"; await v.play();
     document.getElementById("camBtn").textContent = "⏹ Parar a câmera";
-    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","itf"]});
     hint.textContent = "Aponte para o código de barras…";
     const tick = async () => {
       if(!camStream) return;
@@ -754,7 +754,7 @@ async function toggleCamCont(){
     camContOn = true;
     document.getElementById("camContBtn").textContent = "⏹ Parar a câmera";
     hint.textContent = "Bipando contínuo… aponte de produto em produto e confira a faixa do carrinho.";
-    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","itf"]});
     const tick = async () => {
       if(!camContOn) return;
       try{
@@ -1761,7 +1761,7 @@ async function toggleCamLev(){
     camLevOn = true;
     document.getElementById("camLevBtn").textContent = "⏹ Parar a câmera";
     hint.textContent = "Bipando… aponte de produto em produto, sem pressa de fechar.";
-    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","itf"]});
     const tick = async () => {
       if(!camLevOn) return;
       try{
