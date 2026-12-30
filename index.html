@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.0</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.1</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.0 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -598,8 +598,10 @@ function render(){
   const desconhecidos = queue.filter(q => !locs[q.gtin]);
   document.getElementById("emptyHint").style.display = (items.length || desconhecidos.length) ? "none" : "block";
   const htmlDesconhecidos = desconhecidos.length
-    ? `<div class="item"><div class="where">❓ Carrinho de desconhecidos (${desconhecidos.length})</div>
-       <div class="code">Sem localização conhecida. Na devolução, cadastre onde cada um fica e ele entra no roteiro.</div></div>` +
+    ? `<h3 style="margin:18px 0 4px">❓ Carrinho de desconhecidos (${desconhecidos.length})</h3>
+       <p class="hint" style="margin:0 0 8px">${mode==='dev'
+         ? "Sem localização conhecida: cadastre onde cada um fica e ele entra no roteiro."
+         : "Sem localização conhecida: vão separados e quem devolver cadastra onde cada um fica."}</p>` +
       desconhecidos.map(q => `<div class="item">
         <div class="where">❓ Sem localização</div>
         <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
