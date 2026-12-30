@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v4.9</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.0</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -84,7 +84,7 @@
   </div>
 
   <section id="pane-scan">
-    <div class="box">
+    <div class="box" id="scanBox">
       <label for="gtin">GTIN escaneado ou digitado</label>
       <input id="gtin" inputmode="numeric" autocomplete="off" placeholder="Ex.: 7890000000017">
       <button class="act" onclick="addFromInput()">Adicionar à fila</button>
@@ -118,7 +118,7 @@
       <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
     </div>
 
-    <div class="box">
+    <div class="box" id="cartsBox">
       <b>Carrinhos de hoje e envio da lista</b>
       <p class="hint" id="cartsSummary"></p>
       <div id="cartsSend"></div>
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v4.9 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.0 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -437,6 +437,9 @@ function setMode(m){
   if(m !== "lev" && camLevOn) stopCamLev();
   ["tri","dev","lev","base"].forEach(k => document.getElementById("tab-"+k).classList.toggle("on", k===m));
   document.getElementById("pane-scan").classList.toggle("hidden", m==="base" || m==="lev");
+  // Devolução é só o roteiro: área de bipagem e carrinhos da triagem somem.
+  document.getElementById("scanBox").classList.toggle("hidden", m!=="tri");
+  document.getElementById("cartsBox").classList.toggle("hidden", m!=="tri");
   document.getElementById("pane-lev").classList.toggle("hidden", m!=="lev");
   document.getElementById("pane-base").classList.toggle("hidden", m!=="base");
   if(m === "lev") renderLev();
@@ -601,7 +604,8 @@ function render(){
         <div class="where">❓ Sem localização</div>
         <div class="name">${escapeHtml(nomeDe(q.gtin) || "Produto sem nome na listinha")} <span class="qty">× ${q.qty}</span></div>
         <div class="code">${q.gtin} · carrinho de desconhecidos</div>
-        ${mode==='dev' ? `<button class="done" onclick="registerUnknown('${q.gtin}')">📍 Cadastrar localização</button>` : ""}
+        ${mode==='dev' ? `<button class="done" onclick="registerUnknown('${q.gtin}')">📍 Cadastrar localização</button>
+        <button class="done" onclick="markDone('${q.gtin}')">✓ Devolvido</button>` : ""}
         <div class="mini">
           <button onclick="changeQty('${q.gtin}',1)">+1 igual</button>
           <button onclick="changeQty('${q.gtin}',-1)">−1</button>
@@ -885,7 +889,9 @@ function normalizeTicket(obj){
     const qty = parseInt(it.qty,10);
     if(!(qty >= 1 && qty <= 999))
       throw new Error("quantidade inválida no bilhete para " + gtin);
-    const loc = normalizeLoc(it);
+    // corr 0 = carrinho de desconhecidos: item sem localização conhecida.
+    const loc = (parseInt(it.corr,10) === 0)
+      ? {corr:0, metade:"frente", lado:"E", mod:0} : normalizeLoc(it);
     if(!loc) throw new Error("localização inválida no bilhete para " + gtin);
     if(porGtin.has(gtin)){
       const ant = porGtin.get(gtin);
@@ -979,7 +985,8 @@ function mergeTicket(queueAtual, ticketLocsAtual, ticket, modo){
   const t = normalizeTicket(ticket);
   const ticketLocs = Object.assign({}, ticketLocsAtual);
   t.itens.forEach(it => {
-    ticketLocs[it.gtin] = {corr:it.corr, metade:it.metade, lado:it.lado, mod:it.mod};
+    if(it.corr >= 1)
+      ticketLocs[it.gtin] = {corr:it.corr, metade:it.metade, lado:it.lado, mod:it.mod};
   });
   let queue;
   if(modo === "substituir"){
@@ -1325,6 +1332,7 @@ function resetCarts(){
   persist(); renderCartConfig(); render();
 }
 function queueItemsForCart(cartIdx){
+  if(cartIdx < 0) return queue.filter(q => !locs[q.gtin]);
   const corredores = new Set(carts[cartIdx].corredores);
   return queue.filter(q => locs[q.gtin] && corredores.has(locs[q.gtin].corr));
 }
@@ -1335,7 +1343,7 @@ let lastClearedCart = null;
 function clearCart(cartIdx){
   const itens = queueItemsForCart(cartIdx);
   if(!itens.length) return;
-  const nome = carts[cartIdx].nome;
+  const nome = cartIdx < 0 ? "Desconhecidos" : carts[cartIdx].nome;
   const unidades = itens.reduce((s,q) => s + q.qty, 0);
   if(!confirm("Limpar o carrinho " + nome + "? Saem da fila " + itens.length +
               " produto(s), " + unidades + " unidade(s). " +
@@ -1368,7 +1376,17 @@ function renderCartsSend(){
       <button${dis} onclick="shareCartFile(${i})">📄 Arquivo</button>
       <button${dis} onclick="clearCart(${i})">🧹 Limpar</button>
     </div>`;
-  }).join("");
+  }).join("") + (() => {
+    const n = queueItemsForCart(-1).filter(q => !DEMO_GTINS.has(q.gtin)).length;
+    const dis = n ? "" : " disabled";
+    return `<div class="cartrow">
+      <span class="who">❓ Desconhecidos <span class="qty">${n}</span></span>
+      <button${dis} onclick="shareCartLink(-1)">🔗 Link</button>
+      <button${dis} onclick="showCartQr(-1)">▦ QR Code</button>
+      <button${dis} onclick="shareCartFile(-1)">📄 Arquivo</button>
+      <button${dis} onclick="clearCart(-1)">🧹 Limpar</button>
+    </div>`;
+  })();
 }
 // Monta o bilhete de um carrinho a partir da fila atual. Item de
 // demonstração nunca entra; item sem localização não está na fila.
@@ -1377,12 +1395,14 @@ function buildCartTicket(cartIdx){
     .filter(q => !DEMO_GTINS.has(q.gtin))
     .map(q => {
       const l = locs[q.gtin];
-      return {gtin: q.gtin, qty: q.qty, corr: l.corr, metade: l.metade,
-              lado: l.lado, mod: l.mod};
+      return l ? {gtin: q.gtin, qty: q.qty, corr: l.corr, metade: l.metade,
+              lado: l.lado, mod: l.mod}
+             : {gtin: q.gtin, qty: q.qty, corr: 0, metade: "frente",
+                lado: "E", mod: 0};
     });
   if(!itens.length) return null;
   return normalizeTicket({versao: TICKET_VERSION,
-    carrinho: carts[cartIdx].nome,
+    carrinho: cartIdx < 0 ? "?" : carts[cartIdx].nome,
     geradoEm: new Date().toISOString(), itens});
 }
 function cartTicketLink(ticket){
@@ -1391,7 +1411,7 @@ function cartTicketLink(ticket){
 }
 async function shareCartLink(cartIdx){
   const ticket = buildCartTicket(cartIdx);
-  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  if(!ticket){ alert("Carrinho " + (cartIdx < 0 ? "Desconhecidos" : carts[cartIdx].nome) + " está vazio na fila."); return; }
   const link = cartTicketLink(ticket);
   const texto = "Caminho Suave — lista do carrinho " + ticket.carrinho +
     " (" + ticket.itens.length + " itens). Toque para importar:";
@@ -1413,7 +1433,7 @@ async function shareCartLink(cartIdx){
 }
 function showCartQr(cartIdx){
   const ticket = buildCartTicket(cartIdx);
-  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  if(!ticket){ alert("Carrinho " + (cartIdx < 0 ? "Desconhecidos" : carts[cartIdx].nome) + " está vazio na fila."); return; }
   const link = cartTicketLink(ticket);
   let qr;
   try{ qr = qrEncode(link); }
@@ -1460,7 +1480,7 @@ function cartTicketFile(ticket){
 }
 async function shareCartFile(cartIdx){
   const ticket = buildCartTicket(cartIdx);
-  if(!ticket){ alert("Carrinho " + carts[cartIdx].nome + " está vazio na fila."); return; }
+  if(!ticket){ alert("Carrinho " + (cartIdx < 0 ? "Desconhecidos" : carts[cartIdx].nome) + " está vazio na fila."); return; }
   const file = cartTicketFile(ticket);
   if(navigator.canShare && navigator.canShare({files:[file]})){
     try{
