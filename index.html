@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.1</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.2</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -113,8 +113,8 @@
         <div><label>Módulo</label><input id="uMod" type="number" min="1" inputmode="numeric"></div>
       </div>
       <button class="act" onclick="saveUnknown()">Salvar localização e pôr na fila</button>
-      <button class="act ghost" onclick="cancelUnknown(true)">↻ Reler código</button>
-      <button class="act ghost" onclick="cancelUnknown(false)">✕ Cancelar e fechar a câmera</button>
+      <button class="act ghost" id="btnReler" onclick="cancelUnknown(true)">↻ Reler código</button>
+      <button class="act ghost" id="btnCancelarUnknown" onclick="cancelUnknown(false)">✕ Cancelar e fechar a câmera</button>
       <p class="hint">É o cadastro oportunista: aprende ao devolver, sem mapear a loja inteira antes. Módulo conta dos caixas para a área fria, recomeçando depois do transversal — no fundo, o módulo 1 é o primeiro depois dele.</p>
     </div>
 
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.1 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.2 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
@@ -479,6 +479,8 @@ function addGtin(gtin, source){
     pendingSource = source || "manual";
     document.getElementById("unknownName").textContent =
       (nomeDe(gtin) || "GTIN fora da listinha") + " · " + gtin;
+    document.getElementById("btnReler").classList.remove("hidden");
+    document.getElementById("btnCancelarUnknown").textContent = "✕ Cancelar e fechar a câmera";
     document.getElementById("unknownBox").classList.remove("hidden");
     document.getElementById("uCorr").focus();
     return;
@@ -522,6 +524,9 @@ function registerUnknown(gtin){
   pendingSource = "manual";
   document.getElementById("unknownName").textContent =
     (nomeDe(gtin) || "GTIN fora da listinha") + " · " + gtin;
+  // Produto já bipado na triagem: sem reler nem falar de câmera aqui.
+  document.getElementById("btnReler").classList.add("hidden");
+  document.getElementById("btnCancelarUnknown").textContent = "✕ Cancelar cadastro";
   const box = document.getElementById("unknownBox");
   box.classList.remove("hidden");
   box.scrollIntoView({behavior:"smooth", block:"center"});
