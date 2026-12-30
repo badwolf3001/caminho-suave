@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛒 Caminho Suave</h1>
-  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.3</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
+  <div class="sub">Devolução de mercadorias: triagem por carrinho, roteiro ordenado, cadastro ao devolver e levantamento de módulo. <b>v5.4</b> — carrinhos configuráveis e lista do carrinho por link, QR Code ou arquivo.</div>
 </header>
 
 <nav class="tabs">
@@ -155,11 +155,6 @@
       <p class="hint" id="levAddr">Nenhum módulo escolhido ainda.</p>
     </div>
     <div class="box">
-      <b>Mapa do levantamento</b>
-      <p class="hint" id="coverageHint">Onde já foi levantado e onde falta, contando a lista central e o que este aparelho aprendeu. Toque num módulo para levantar nele. Módulo apagado é nada levantado ainda — ou módulo que não existe naquela metade.</p>
-      <div id="coverage"></div>
-    </div>
-    <div class="box">
       <label for="gtinLev">GTIN bipado ou digitado</label>
       <input id="gtinLev" inputmode="numeric" autocomplete="off" placeholder="Bipe ou digite e tecle Enter">
       <button class="act" onclick="addLevFromInput()">Registrar neste módulo</button>
@@ -173,6 +168,11 @@
     <h2 style="font-size:19px">Bipados neste módulo</h2>
     <div id="levList"></div>
     <p class="hint" id="levEmpty">Nada bipado ainda neste módulo.</p>
+    <div class="box">
+      <b>Mapa do levantamento</b>
+      <p class="hint" id="coverageHint">Onde já foi levantado e onde falta, contando a lista central e o que este aparelho aprendeu. Toque num módulo para levantar nele. Módulo apagado é nada levantado ainda — ou módulo que não existe naquela metade.</p>
+      <div id="coverage"></div>
+    </div>
     <div class="box">
       <b>Enviar para curadoria</b>
       <p class="hint" id="levExportHint">As localizações levantadas entram na mesma exportação da aba Base.</p>
@@ -232,7 +232,7 @@
   </section>
 </main>
 
-<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.3 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
+<footer class="hint" style="text-align:center;padding:0 16px 28px">Caminho Suave v5.4 · <span id="centralVersaoRodape">lista central de localizações</span></footer>
 
 <div id="toast"><span id="toastText"></span><button onclick="undo()">Desfazer</button></div>
 
